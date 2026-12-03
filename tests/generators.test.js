@@ -4,6 +4,7 @@ import { MODULES, SKILLS, generate } from '../js/skills/index.js';
 import { checkStep } from '../js/engine/check.js';
 import { toR } from '../js/engine/rational.js';
 import { MISTAKES } from '../js/mistakes.js';
+import { LESSONS } from '../js/lessons.js';
 import { applyResult, blankProgress, unlockedSkills, pickSkill } from '../js/engine/mastery.js';
 import { makeRng } from '../js/engine/rng.js';
 import { polyToStr, polyOf } from '../js/engine/expr.js';
@@ -16,6 +17,9 @@ const unknownCodes = new Set();
 for (const mod of MODULES) {
   for (const skill of mod.skills) {
     if (!skill.lesson || !skill.lesson.lines?.length) fail(`${skill.id}: no lesson`);
+    const L = LESSONS[skill.id];
+    if (!L || !L.idea || !L.trap || !Array.isArray(L.steps) || L.steps.length < 2) fail(`${skill.id}: guided lesson needs idea, 2+ steps and a trap (js/lessons.js)`);
+    checks++;
     for (const t of skill.templates) {
       let wrongTotal = 0;
       for (let seed = 1; seed <= SEEDS; seed++) {

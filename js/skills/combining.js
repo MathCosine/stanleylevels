@@ -26,7 +26,7 @@ const M2a = {
         const ans = term(a + b, v);
         const wrongs = [
           W(`${a + b}${v}^2`, 'combine_power', `Adding ${v}'s gives more ${v}'s. The ${v} does not turn into ${v}².`),
-          W(`${a + b}`, 'combine_drop_var', `Keep the ${v}: ${a} boxes of ${v} plus ${b} more is ${a + b} boxes of ${v}.`),
+          W(`${a + b}`, 'combine_drop_var', `Keep the ${v}: ${a} box${a === 1 ? '' : 'es'} of ${v} plus ${b} more is ${a + b} boxes of ${v}.`),
           W(`${a * b}${v}`, 'combine_mult', `That is multiplying the numbers. Adding means ${a} ${v}'s and ${b} more ${v}'s.`),
         ];
         if (ones) wrongs.unshift(W(`${v}^2`, 'add_as_square', `${v} + ${v} is two ${v}'s: 2${v}. (${v}² is ${v} times ${v}.)`));

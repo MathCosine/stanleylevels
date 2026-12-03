@@ -5,6 +5,9 @@ import { applyResult, blankProgress, unlockedSkills, pickSkill, pickTemplate, ne
 import { makeRng, randomSeed } from './engine/rng.js';
 import { ex, esc, htmlToText } from './fmt.js';
 import { ActiveTimer } from './timer.js';
+import { keypad, shownAnswer } from './ui.js';
+import { build } from './anim.js';
+import { runLesson } from './lesson.js';
 import { dayStreak, weekStart, minutes } from './stats.js';
 import { star, mark, PLANET_COLORS } from './icons.js';
 
@@ -135,7 +138,8 @@ function renderMap() {
       else if (!unlocked.has(sk.id)) { badge = ''; cls = 'locked'; }
       else if (st === 'in_progress') { badge = stars(pr.streak || 0, needed(pr)); cls = 'cur'; }
       else { badge = '<span class="tag-s new">Next</span>'; cls = 'cur'; }
-      return `<li class="${cls}"><span class="n">${String(si + 1).padStart(2, '0')}</span><span class="t">${esc(sk.title)}</span>${badge}</li>`;
+      const can = cls !== 'locked';
+      return `<li class="${cls}${can ? ' tap' : ''}"${can ? ` data-lesson="${sk.id}" role="button" tabindex="0" aria-label="Open the lesson: ${esc(sk.title)}"` : ''}><span class="n">${String(si + 1).padStart(2, '0')}</span><span class="t">${esc(sk.title)}</span>${badge}</li>`;
     }).join('');
     const col = PLANET_COLORS[mod.id] || '#3a66c4';
     return `<section class="planet" style="--i:${mi};--c:${col}"><header><span class="pdot"></span><div><h2>${esc(shortName(mod))}</h2><p>${esc(mod.subtitle)}</p></div><span class="count">${mastered}<small>/${mod.skills.length}</small></span></header><ol class="skills">${items}</ol></section>`;
@@ -160,13 +164,18 @@ function renderMap() {
     ${routeSvg(unlocked, focusIds)}
   </div></section>
   <main class="map">
-    <h3 class="eyebrow">On your route</h3>
+    <h3 class="eyebrow">On your route <span class="eyebrow-note">Tap a skill to open its lesson</span></h3>
     <div class="planets">${cards}</div>
     ${ahead.length ? `<h3 class="eyebrow">Further out</h3><ul class="ahead">${ahead.map((mod) => `<li style="--c:${PLANET_COLORS[mod.id]}"><span class="pdot"></span>${esc(shortName(mod))}<small>${esc(mod.subtitle)}</small></li>`).join('')}</ul><p class="muted small">Thomas opens new planets as you go.</p>` : ''}
   </main>`;
   document.getElementById('out').onclick = async () => { await db.signOut(); renderLogin(); };
   const go = document.getElementById('go');
   if (go) go.onclick = startSession;
+  document.querySelectorAll('[data-lesson]').forEach((li) => {
+    const open = () => openLesson(SKILLS[li.dataset.lesson]);
+    li.onclick = open;
+    li.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } };
+  });
 }
 
 // ---------- sessions ----------
@@ -249,39 +258,20 @@ function endSession() {
 }
 
 // ---------- lesson ----------
+// First time: a full guided lesson that has to be worked through. From the map: the
+// same lesson to look back at, moving freely.
 function renderLesson(skill, then) {
-  const t = skill.templates[0];
-  const example = generate(skill.id, t.id, 7);
-  $app.innerHTML = h`${banner()}
-  <main class="center">
-    <div class="card lesson">
-      <div class="tag">New skill</div>
-      <h1>${esc(skill.title)}</h1>
-      <ul class="lesson-lines">${skill.lesson.lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>
-      ${skill.lesson.visual ? skill.lesson.visual() : ''}
-      <div class="example">
-        <div class="tag soft">Worked example</div>
-        <div class="q">${example.prompt}</div>
-        ${example.visual || ''}
-        <ol>${example.solution.map((l) => `<li>${l}</li>`).join('')}</ol>
-      </div>
-      <button class="btn big primary" id="ok">Got it</button>
-    </div>
-  </main>`;
-  document.getElementById('ok').onclick = then;
+  $app.innerHTML = `${banner()}<main class="lz-page"></main>`;
+  window.scrollTo(0, 0);
+  runLesson({ root: $app.querySelector('.lz-page'), skill, onDone: then });
+}
+function openLesson(skill) {
+  $app.innerHTML = `${banner()}<main class="lz-page"></main>`;
+  window.scrollTo(0, 0);
+  runLesson({ root: $app.querySelector('.lz-page'), skill, review: true, onClose: renderMap });
 }
 
 // ---------- problem ----------
-function keypad(step) {
-  if (step.kind === 'choice') return '';
-  const keys = step.kind === 'number'
-    ? ['7', '8', '9', '4', '5', '6', '1', '2', '3', '−', '0', '⌫'].concat(step.allowFraction ? ['/', ' '] : [])
-    : step.kind === 'equation'
-      ? ['7', '8', '9', '+', '4', '5', '6', '−', '1', '2', '3', '(', '0', ...(step.vars || ['x']), ')', '=', '⌫']
-      : ['7', '8', '9', '+', '4', '5', '6', '−', '1', '2', '3', '(', '0', ...(step.vars || ['x']), '²', ')', '⌫'];
-  return `<div class="keypad ${step.kind}">${keys.map((k) => `<button type="button" class="key${k === '⌫' ? ' back' : ''}" data-key="${esc(k)}"${k === '⌫' ? ' aria-label="delete"' : ''}>${k === ' ' ? 'space' : esc(k)}</button>`).join('')}</div>`;
-}
-
 function renderProblem() {
   const P = S.problem;
   const { pr, skill } = P;
@@ -343,6 +333,8 @@ function renderProblem() {
       ${P.done ? `<div class="next-row">${P.doneMsg || ''}<button class="btn huge primary" id="next">${P.solutionShown ? 'Try one like it' : S.session && S.session.problems_done >= S.session.target ? 'Finish' : 'Next'}</button></div>` : ''}
     </div>
   </main>`;
+  if (!P.entered) build($app.querySelector('.problem'));
+  else { const fresh = $app.querySelector('.hint.fresh'); if (fresh) build(fresh); }
   P.entered = true;
   const fill = $app.querySelector('.fill');
   if (fill && fillFrom !== fillTo) requestAnimationFrame(() => requestAnimationFrame(() => { fill.style.width = fillTo + '%'; }));
@@ -441,10 +433,11 @@ function showSolution() {
 
 function showLessonOverlay(skill) {
   const div = document.createElement('div');
-  div.className = 'overlay';
-  div.innerHTML = `<div class="card lesson"><h2>${esc(skill.title)}</h2><ul class="lesson-lines">${skill.lesson.lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>${skill.lesson.visual ? skill.lesson.visual() : ''}<button class="btn big primary">Close</button></div>`;
-  div.querySelector('button').onclick = () => div.remove();
+  div.className = 'overlay lz-ov';
+  div.innerHTML = '<div class="lz-page"></div>';
   document.body.appendChild(div);
+  document.body.classList.add('noscroll');
+  runLesson({ root: div.querySelector('.lz-page'), skill, review: true, onClose: () => { div.remove(); document.body.classList.remove('noscroll'); } });
 }
 
 function submit(raw, btn) {
@@ -469,7 +462,7 @@ function submit(raw, btn) {
     });
   }
   if (correct) {
-    const shown = step.kind === 'choice' ? (step.math ? ex(raw) : esc(raw)) : step.kind === 'expr' || step.kind === 'equation' ? ex(String(raw).replace(/²/g, '^2')) : esc(raw);
+    const shown = shownAnswer(step, raw, ex);
     P.doneSteps.push({ label: step.label, shown });
     P.input = '';
     P.offerSolution = false;

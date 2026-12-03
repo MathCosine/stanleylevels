@@ -94,8 +94,9 @@ export function tilesFor(expr) {
 }
 
 // Two panels side by side: "can combine" vs "cannot".
-export function sideBySide(leftTitle, leftHtml, rightTitle, rightHtml) {
-  return `<div class="vis side"><div><div class="side-t good">${leftTitle}</div>${leftHtml}</div><div><div class="side-t bad">${rightTitle}</div>${rightHtml}</div></div>`;
+export function sideBySide(leftTitle, leftHtml, rightTitle, rightHtml, { neutral = false } = {}) {
+  const [g, b] = neutral ? ['', ''] : [' good', ' bad'];
+  return `<div class="vis side"><div><div class="side-t${g}">${leftTitle}</div>${leftHtml}</div><div><div class="side-t${b}">${rightTitle}</div>${rightHtml}</div></div>`;
 }
 
 // Area model for k(a + b): parts = [{label, w}] widths in px, inside = labels or '?'
@@ -242,4 +243,91 @@ export function areaGrid(rows, cols, cells) {
     y += h[i];
   });
   return `<svg class="vis" viewBox="0 0 ${left + 240} ${top + 144}" style="max-width:${left + 240}px">${s}</svg>`;
+}
+
+// ---------- lesson diagrams ----------
+// Working shown as a chain of lines, each step joined by an arrow with a short note.
+export function chain(lines, notes = []) {
+  const W = 480, box = 46, gap = 30, row = box + gap;
+  let s = '';
+  lines.forEach((t, i) => {
+    const y = 6 + i * row;
+    const last = i === lines.length - 1;
+    s += `<rect x="16" y="${y}" width="${W - 32}" height="${box}" rx="10" fill="${last ? '#e6f2ea' : '#fff'}" stroke="${last ? C.good : '#d9d1c1'}" stroke-width="1.5"/>`;
+    s += `<text x="36" y="${y + 30}" font-size="20" font-family="Iowan Old Style, Palatino, Georgia, serif" fill="${last ? '#1f5c3a' : C.ink}" font-weight="${last ? 700 : 400}">${esc(t)}</text>`;
+    if (!last) {
+      s += `<path d="M46 ${y + box + 3} V${y + row - 6}" fill="none" stroke="${C.b}" stroke-width="2.5" stroke-linecap="round"/>`;
+      s += `<path d="M40 ${y + row - 11} L46 ${y + row - 3} L52 ${y + row - 11}" fill="none" stroke="${C.b}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>`;
+      if (notes[i]) s += `<text x="64" y="${y + box + 20}" font-size="14" font-weight="700" fill="${C.b}">${esc(notes[i])}</text>`;
+    }
+  });
+  const H = 12 + lines.length * row - gap;
+  return `<svg class="vis" viewBox="0 0 ${W} ${H}" style="max-width:${W}px">${s}</svg>`;
+}
+
+// A bar split into 10 tenths with p% shaded.
+export function percentBar(p, label = `${p}%`) {
+  const W = 500, x0 = 20, y = 30, h = 40;
+  let s = `<rect x="${x0}" y="${y}" width="${(W * p) / 100}" height="${h}" fill="${C.b}" opacity="0.85"/>`;
+  for (let i = 0; i < 10; i++) s += `<rect x="${x0 + (i * W) / 10}" y="${y}" width="${W / 10}" height="${h}" fill="none" stroke="${C.ink}" stroke-width="1.2"/>`;
+  s += `<text x="${x0}" y="${y + h + 22}" font-size="14" fill="${C.soft}">0%</text><text x="${x0 + W / 2}" y="${y + h + 22}" text-anchor="middle" font-size="14" fill="${C.soft}">50%</text><text x="${x0 + W}" y="${y + h + 22}" text-anchor="end" font-size="14" fill="${C.soft}">100%</text>`;
+  s += `<text x="${x0 + (W * p) / 200}" y="${y - 10}" text-anchor="middle" font-size="17" font-weight="700" fill="${C.b}">${esc(label)}</text>`;
+  return `<svg class="vis" viewBox="0 0 ${W + 40} ${y + h + 30}" style="max-width:${W + 40}px">${s}</svg>`;
+}
+
+// Ratio a : b of a total, drawn as equal parts.
+export function ratioBar(a, b, total, names = ['A', 'B']) {
+  const n = a + b, W = 520, x0 = 20, y = 34, h = 42, part = total / n, w = W / n;
+  let s = '';
+  for (let i = 0; i < n; i++) {
+    const mine = i < a;
+    s += `<rect x="${x0 + i * w}" y="${y}" width="${w}" height="${h}" fill="${mine ? '#dce8fb' : '#fdebd8'}" stroke="${C.ink}" stroke-width="1.5"/>`;
+    s += `<text x="${x0 + i * w + w / 2}" y="${y + 27}" text-anchor="middle" font-size="16" font-weight="700" fill="${C.ink}">${part}</text>`;
+  }
+  s += `<text x="${x0 + (a * w) / 2}" y="${y - 10}" text-anchor="middle" font-size="15" font-weight="700" fill="${C.a}">${esc(names[0])}: ${a} parts = ${a * part}</text>`;
+  s += `<text x="${x0 + a * w + (b * w) / 2}" y="${y - 10}" text-anchor="middle" font-size="15" font-weight="700" fill="${C.b}">${esc(names[1])}: ${b} parts = ${b * part}</text>`;
+  s += `<text x="${x0 + W / 2}" y="${y + h + 24}" text-anchor="middle" font-size="14" fill="${C.soft}">${total} shared into ${n} equal parts of ${part}</text>`;
+  return `<svg class="vis" viewBox="0 0 ${W + 40} ${y + h + 34}" style="max-width:${W + 40}px">${s}</svg>`;
+}
+
+// Two movers on a road: toward each other (meet) or the same way (chase).
+export function roadDiagram(gap, a, b, { chase = false, unit = 'km' } = {}) {
+  const W = 560, y = 60, L = 60, R = 500;
+  let s = `<line x1="20" y1="${y}" x2="${W - 20}" y2="${y}" stroke="#c9c0ad" stroke-width="6" stroke-linecap="round"/>`;
+  s += `<circle cx="${L}" cy="${y}" r="13" fill="${C.a}"/><circle cx="${R}" cy="${y}" r="13" fill="${C.b}"/>`;
+  s += `<path d="M${L + 20} ${y - 26} h70" fill="none" stroke="${C.a}" stroke-width="3" stroke-linecap="round"/><path d="M${L + 82} ${y - 32} l10 6 l-10 6" fill="none" stroke="${C.a}" stroke-width="3"/>`;
+  s += chase
+    ? `<path d="M${R + 6} ${y - 26} h40" fill="none" stroke="${C.b}" stroke-width="3" stroke-linecap="round"/><path d="M${R + 38} ${y - 32} l10 6 l-10 6" fill="none" stroke="${C.b}" stroke-width="3"/>`
+    : `<path d="M${R - 20} ${y - 26} h-70" fill="none" stroke="${C.b}" stroke-width="3" stroke-linecap="round"/><path d="M${R - 82} ${y - 32} l-10 6 l10 6" fill="none" stroke="${C.b}" stroke-width="3"/>`;
+  s += `<text x="${L}" y="${y + 38}" text-anchor="middle" font-size="15" font-weight="700" fill="${C.a}">${a} ${unit}/h</text><text x="${R}" y="${y + 38}" text-anchor="middle" font-size="15" font-weight="700" fill="${C.b}">${b} ${unit}/h</text>`;
+  s += `<text x="${(L + R) / 2}" y="${y + 38}" text-anchor="middle" font-size="15" fill="${C.ink}">${gap} ${unit} apart</text>`;
+  s += `<text x="${(L + R) / 2}" y="${y + 64}" text-anchor="middle" font-size="15" font-weight="700" fill="${C.ink}">The gap shrinks by ${chase ? `${a} − ${b}` : `${a} + ${b}`} = ${chase ? a - b : a + b} ${unit} every hour</text>`;
+  return `<svg class="vis" viewBox="0 0 ${W} ${y + 76}" style="max-width:${W}px">${s}</svg>`;
+}
+
+// Items in a repeating cycle, placed around a circle. centre: a label, or a list of lines.
+export function cycleWheel(items, centre = '') {
+  const cx = 130, cy = 110, r = 78, n = items.length;
+  let s = `<path d="M${cx} ${cy - r} A${r} ${r} 0 1 1 ${cx - 0.1} ${cy - r}" fill="none" stroke="#d9d1c1" stroke-width="3"/>`;
+  items.forEach((t, i) => {
+    const ang = -Math.PI / 2 + (2 * Math.PI * i) / n;
+    const x = cx + r * Math.cos(ang), y = cy + r * Math.sin(ang);
+    s += `<circle cx="${x}" cy="${y}" r="22" fill="${i === 0 ? C.b : '#fff'}" stroke="${C.ink}" stroke-width="2"/>`;
+    s += `<text x="${x}" y="${y + 7}" text-anchor="middle" font-size="19" font-weight="700" fill="${i === 0 ? '#fff' : C.ink}">${esc(t)}</text>`;
+  });
+  const lines = [].concat(centre || []);
+  lines.forEach((t, i) => { s += `<text x="${cx}" y="${cy + 6 + (i - (lines.length - 1) / 2) * 19}" text-anchor="middle" font-size="15" font-weight="700" fill="${C.soft}">${esc(t)}</text>`; });
+  return `<svg class="vis" viewBox="0 0 260 220" style="max-width:260px">${s}</svg>`;
+}
+
+// Every divisor of p^a · q^b, laid out as a grid (rows: powers of p, columns: powers of q).
+export function divisorGrid(p, a, q, b) {
+  let s = `<table class="vtable"><tr><th>×</th>${Array.from({ length: b + 1 }, (_, j) => `<th>${q ** j}</th>`).join('')}</tr>`;
+  for (let i = 0; i <= a; i++) s += `<tr><th>${p ** i}</th>${Array.from({ length: b + 1 }, (_, j) => `<td>${p ** i * q ** j}</td>`).join('')}</tr>`;
+  return `<div class="vis">${s}</table><p class="vis-note">${a + 1} rows × ${b + 1} columns = ${(a + 1) * (b + 1)} divisors of ${p ** a * q ** b}</p></div>`;
+}
+
+// The sign rule for × and ÷.
+export function signGrid(op = '×') {
+  return `<div class="vis"><table class="vtable signs"><tr><th>${op}</th><th>+</th><th>−</th></tr><tr><th>+</th><td class="pos">+</td><td class="neg">−</td></tr><tr><th>−</th><td class="neg">−</td><td class="pos">+</td></tr></table><p class="vis-note">Same signs: positive. Different signs: negative.</p></div>`;
 }
