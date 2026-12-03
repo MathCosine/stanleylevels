@@ -6,7 +6,7 @@ import { makeRng, randomSeed } from './engine/rng.js';
 import { ex, esc, htmlToText } from './fmt.js';
 import { ActiveTimer } from './timer.js';
 import { dayStreak, weekStart, minutes } from './stats.js';
-import { planet, star, lock, mark, PLANET_COLORS } from './icons.js';
+import { star, mark, PLANET_COLORS } from './icons.js';
 
 const $app = document.getElementById('app');
 const timer = new ActiveTimer();
@@ -37,17 +37,17 @@ const statusOf = (id) => S.progress[id]?.status || 'not_started';
 function renderLogin(msg = '') {
   $app.innerHTML = h`${banner()}
   <div class="login">
+    <div class="login-sky" aria-hidden="true">${routeArt()}</div>
     <div class="login-card">
-      ${mark(48)}
-      <h1>Stanley Levels</h1>
-      <p class="muted">Sign in to practise.</p>
+      <div class="wordmark">${mark(40, { light: false })}<span>Orbit</span></div>
+      <p class="muted">Math practice, one planet at a time.</p>
       <form id="login">
         <label>Username<input name="u" autocomplete="username" autocapitalize="off" spellcheck="false" required></label>
         <label>Password<input name="p" type="password" autocomplete="current-password" required></label>
         <button class="btn big primary" type="submit">Sign in</button>
         <p class="err">${esc(msg)}</p>
       </form>
-      ${db.mode === 'demo' ? '<p class="muted small">Preview logins: stanley / 123456 (student), thomas / 123456 (tutor)</p>' : ''}
+      ${db.mode === 'demo' ? '<p class="muted small">Preview logins: student / 123456, thomas / 123456 (tutor)</p>' : ''}
     </div>
   </div>`;
   document.getElementById('login').onsubmit = async (e) => {
@@ -78,46 +78,91 @@ async function afterLogin(prof) {
 }
 
 // ---------- mission map ----------
+const shortName = (mod) => mod.title.replace(/^Planet\s+/, '');
+const greeting = () => { const h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'; };
+
+// The whole route as one orbit line, planets placed along it.
+function routeSvg(unlocked, focusIds) {
+  const n = MODULES.length, W = 1000, H = 200;
+  const pts = MODULES.map((m, i) => ({ x: 48 + (i * (W - 96)) / (n - 1), y: 92 + Math.sin(i * 0.85 + 0.4) * 40 }));
+  let d = `M${pts[0].x} ${pts[0].y}`;
+  for (let i = 1; i < n; i++) {
+    const a = pts[i - 1], b = pts[i], mx = (a.x + b.x) / 2;
+    d += ` C${mx} ${a.y} ${mx} ${b.y} ${b.x} ${b.y}`;
+  }
+  let s = `<path d="${d}" fill="none" stroke="#ffffff2e" stroke-width="2" stroke-dasharray="1 9" stroke-linecap="round"/>`;
+  MODULES.forEach((mod, i) => {
+    const { x, y } = pts[i];
+    const total = mod.skills.length;
+    const done = mod.skills.filter((sk) => statusOf(sk.id) === 'mastered').length;
+    const open = mod.skills.some((sk) => unlocked.has(sk.id) || statusOf(sk.id) !== 'not_started');
+    const focus = mod.skills.some((sk) => focusIds.has(sk.id));
+    const col = PLANET_COLORS[mod.id] || '#3a66c4';
+    const r = focus ? 17 : 13;
+    const C = 2 * Math.PI * (r + 7);
+    if (open) s += `<circle cx="${x}" cy="${y}" r="${r + 7}" fill="none" stroke="#ffffff1a" stroke-width="3"/>`;
+    if (done) s += `<circle cx="${x}" cy="${y}" r="${r + 7}" fill="none" stroke="#e2b04a" stroke-width="3" stroke-linecap="round" stroke-dasharray="${(C * done) / total} ${C}" transform="rotate(-90 ${x} ${y})"/>`;
+    s += open
+      ? `<circle cx="${x}" cy="${y}" r="${r}" fill="${col}"/><path d="M${x - r * 0.62} ${y - r * 0.2} a${r} ${r} 0 0 1 ${r * 0.62} ${-r * 0.62}" stroke="#ffffff70" stroke-width="2.4" fill="none" stroke-linecap="round"/>`
+      : `<circle cx="${x}" cy="${y}" r="${r - 2}" fill="#0f1b2d" stroke="#ffffff38" stroke-width="1.5" stroke-dasharray="3 3"/>`;
+    if (focus) s += `<circle class="you" cx="${x}" cy="${y}" r="${r + 13}" fill="none" stroke="#e8692c" stroke-width="2"/>`;
+    const below = i % 2 === 0 ? y + r + 30 : y - r - 20;
+    s += `<text x="${x}" y="${below}" text-anchor="middle" class="rl${open ? ' on' : ''}">${esc(shortName(mod))}</text>`;
+  });
+  return `<svg class="route" viewBox="0 0 ${W} ${H}" role="img" aria-label="Your route through the planets">${s}</svg>`;
+}
+function routeArt() {
+  const unlocked = new Set();
+  return routeSvg(unlocked, new Set());
+}
+
 function renderMap() {
   timer.stop();
   const unlocked = unlockedSkills(MODULES, S.progress, S.access);
   const now = new Date();
   const resume = loadResumable();
-  const planets = MODULES.map((mod, mi) => {
-    const mastered = mod.skills.filter((s) => statusOf(s.id) === 'mastered').length;
-    const items = mod.skills.map((s) => {
-      const st = statusOf(s.id);
-      const pr = S.progress[s.id];
-      let badge;
-      if (st === 'mastered') badge = isDue(pr, now) ? '<span class="tag-s due">review due</span>' : star(18);
-      else if (st === 'review') badge = '<span class="tag-s due">practise again</span>';
-      else if (!unlocked.has(s.id)) badge = lock();
-      else if (st === 'in_progress') badge = stars(pr.streak || 0, needed(pr));
-      else badge = '<span class="tag-s new">next up</span>';
-      return `<li class="${unlocked.has(s.id) || st === 'mastered' ? '' : 'locked'}"><span>${esc(s.title)}</span>${badge}</li>`;
+  const focusIds = new Set(MODULES.map((m) => m.skills.find((sk) => unlocked.has(sk.id) && statusOf(sk.id) !== 'mastered')?.id).filter(Boolean));
+  const openMods = [], ahead = [];
+  MODULES.forEach((mod) => (mod.skills.some((sk) => unlocked.has(sk.id) || statusOf(sk.id) !== 'not_started') ? openMods : ahead).push(mod));
+  const cards = openMods.map((mod, mi) => {
+    const mastered = mod.skills.filter((sk) => statusOf(sk.id) === 'mastered').length;
+    const items = mod.skills.map((sk, si) => {
+      const st = statusOf(sk.id);
+      const pr = S.progress[sk.id];
+      let badge, cls = '';
+      if (st === 'mastered') { badge = isDue(pr, now) ? '<span class="tag-s due">Review due</span>' : star(16, '#d39a2c'); cls = 'm'; }
+      else if (st === 'review') badge = '<span class="tag-s due">Practise again</span>';
+      else if (!unlocked.has(sk.id)) { badge = ''; cls = 'locked'; }
+      else if (st === 'in_progress') { badge = stars(pr.streak || 0, needed(pr)); cls = 'cur'; }
+      else { badge = '<span class="tag-s new">Next</span>'; cls = 'cur'; }
+      return `<li class="${cls}"><span class="n">${String(si + 1).padStart(2, '0')}</span><span class="t">${esc(sk.title)}</span>${badge}</li>`;
     }).join('');
-    const started = mod.skills.some((s) => unlocked.has(s.id) || statusOf(s.id) !== 'not_started');
-    if (!started) return `<section class="planet closed" style="--i:${mi}"><div class="planet-head">${planet(PLANET_COLORS[mod.id] || '#3a66c4')}<div><h2>${esc(mod.title)}</h2><div class="muted">${esc(mod.subtitle)} · ${mod.skills.length} skills</div></div>${lock()}</div></section>`;
-    return `<section class="planet" style="--i:${mi}"><div class="planet-head">${planet(PLANET_COLORS[mod.id] || '#3a66c4')}<div><h2>${esc(mod.title)}</h2><div class="muted">${esc(mod.subtitle)} · ${mastered} of ${mod.skills.length} mastered</div></div></div><ul class="skills">${items}</ul></section>`;
+    const col = PLANET_COLORS[mod.id] || '#3a66c4';
+    return `<section class="planet" style="--i:${mi};--c:${col}"><header><span class="pdot"></span><div><h2>${esc(shortName(mod))}</h2><p>${esc(mod.subtitle)}</p></div><span class="count">${mastered}<small>/${mod.skills.length}</small></span></header><ol class="skills">${items}</ol></section>`;
   }).join('');
   const nothing = !pickSkill({ modules: MODULES, progress: S.progress, access: S.access, index: 0, rng });
   $app.innerHTML = h`${banner()}
   <header class="topbar"><div class="topbar-in">
-    <div class="brand">${mark(30)} Stanley Levels</div>
+    <div class="wordmark">${mark(28)}<span>Orbit</span></div>
     <div class="stats-row">
       <span><b>${S.xp}</b> XP</span>
-      <span><b>${S.streakDays}</b>-day streak</span>
-      <span><b>${S.weekMinutes}</b> of 120 min this week</span>
+      <span><b>${S.streakDays}</b> day streak</span>
+      <span><b>${S.weekMinutes}</b>/120 min this week</span>
       <button class="link" id="out">Sign out</button>
     </div>
   </div></header>
-  <main class="map">
+  <section class="sky"><div class="sky-in">
     <div class="launch">
-      <div><h1>Hi ${esc(S.profile.first_name)}</h1>
-      <p>${nothing ? 'Everything open is done. Thomas will open the next planet.' : resume ? `You are ${resume.problems_done} problems into today's session.` : `Today's session: ${SESSION_TARGET} problems.`}</p></div>
-      ${nothing ? '' : `<button class="btn huge primary" id="go">${resume ? 'Continue' : 'Start session'}</button>`}
+      <div><h1>${greeting()}, ${esc(S.profile.first_name)}.</h1>
+      <p>${nothing ? 'Everything open is done. Thomas will open the next planet soon.' : resume ? `You are ${resume.problems_done} of ${resume.target} into today's session.` : `Today: ${SESSION_TARGET} problems, about 30 minutes.`}</p></div>
+      ${nothing ? '' : `<button class="btn huge accent" id="go">${resume ? 'Continue' : 'Start session'}</button>`}
     </div>
-    ${planets}
+    ${routeSvg(unlocked, focusIds)}
+  </div></section>
+  <main class="map">
+    <h3 class="eyebrow">On your route</h3>
+    <div class="planets">${cards}</div>
+    ${ahead.length ? `<h3 class="eyebrow">Further out</h3><ul class="ahead">${ahead.map((mod) => `<li style="--c:${PLANET_COLORS[mod.id]}"><span class="pdot"></span>${esc(shortName(mod))}<small>${esc(mod.subtitle)}</small></li>`).join('')}</ul><p class="muted small">Thomas opens new planets as you go.</p>` : ''}
   </main>`;
   document.getElementById('out').onclick = async () => { await db.signOut(); renderLogin(); };
   const go = document.getElementById('go');
@@ -244,13 +289,13 @@ function renderProblem() {
   const prog = S.progress[skill.id] || blankProgress(skill.id);
   const n = S.session ? S.session.problems_done : 0;
   const target = S.session ? S.session.target : 1;
-  const hints = pr.hints.slice(0, P.hintsShown).map((hh, i) => `<div class="hint${i === P.hintsShown - 1 && P.newHint ? ' fresh' : ''}"><b>Hint ${i + 1}</b> ${hh.text}${hh.visual || ''}</div>`).join('');
+  const hints = pr.hints.slice(0, P.hintsShown).map((hh, i) => `<div class="hint${i === P.hintsShown - 1 && P.newHint ? ' fresh' : ''}"><span class="hn">Hint ${i + 1} <i>of 3</i></span><div>${hh.text}${hh.visual || ''}</div></div>`).join('');
   P.newHint = false;
   const fillFrom = S.lastFill ?? (100 * n) / target;
   const fillTo = (100 * n) / target;
   S.lastFill = fillTo;
   const solution = P.solutionShown
-    ? `<div class="worked reveal"><b>Here is how to solve it</b><ol>${pr.solution.map((l, i) => `<li style="--i:${i}">${l}</li>`).join('')}</ol><p class="muted">Read each line. Next you get one like it with new numbers.</p></div>`
+    ? `<div class="worked reveal"><span class="hn">Worked solution</span><ol>${pr.solution.map((l, i) => `<li style="--i:${i}">${l}</li>`).join('')}</ol><p class="muted">Read each line. Next you get one like it with new numbers.</p></div>`
     : '';
   const solveBtn = !P.done && P.hintsShown >= 3 && !P.replay;
   const doneSteps = P.doneSteps.map((d) => `<div class="done-step">✓ ${d.label ? d.label + ': ' : ''}<b>${d.shown}</b></div>`).join('');

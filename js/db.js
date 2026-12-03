@@ -62,11 +62,11 @@ const demo = {
     if (!d) {
       d = {
         users: [
-          { email: toEmail('stanley'), password: '123456', id: 'demo-stanley' },
+          { email: toEmail('student'), password: '123456', id: 'demo-student' },
           { email: toEmail('thomas'), password: '123456', id: 'demo-thomas' },
         ],
         profiles: [
-          { id: 'demo-stanley', username: 'stanley', first_name: 'Stanley', role: 'student' },
+          { id: 'demo-student', username: 'student', first_name: 'Alex', role: 'student' },
           { id: 'demo-thomas', username: 'thomas', first_name: 'Thomas', role: 'tutor' },
         ],
         student_state: [], skill_progress: [], module_access: [], sessions: [], attempts: [], report_notes: [],

@@ -28,7 +28,7 @@ const M0a = {
           ])],
           hints: [
             H('When a number is written right next to a letter, there is a hidden sign.'),
-            H(`Picture it: ${k}${v} is ${k} boxes of ${v}.`, tiles([{ n: k, kind: v === 'y' ? 'y' : 'x' }])),
+            H(`Picture it: ${k}${v} is ${k} boxes of ${v}.`, tiles([{ n: k, kind: v === 'y' ? 'y' : 'x', label: v }])),
             H('The hidden sign is the same as in 3 groups of 2.'),
           ],
           solution: [`${k}${v} means ${k} × ${v}.`],
@@ -48,7 +48,7 @@ const M0a = {
           ])],
           hints: [
             H(`${k}${v} means ${k} × ${v}.`),
-            H(`Put ${x} into the box: ${k} × ${x}.`, tiles([{ n: k, kind: v === 'y' ? 'y' : 'x' }])),
+            H(`Put ${x} into the box: ${k} × ${x}.`, tiles([{ n: k, kind: v === 'y' ? 'y' : 'x', label: v }])),
             H(`Each box holds ${x}. There are ${k} boxes. How much in total?`),
           ],
           solution: [`${k}${v} = ${k} × ${x} = ${ans}`],

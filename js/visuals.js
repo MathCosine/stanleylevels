@@ -55,8 +55,8 @@ export function multPattern(a, rows, { hideLast = false, note = '' } = {}) {
 }
 
 // Algebra tiles. groups: [{n, kind}] where kind is 'x', 'y', 'x^2', '1', 'xy', ...
-function tile(kind, negative) {
-  const label = kind === '1' ? '1' : kind.replace('^2', '²');
+function tile(kind, negative, name) {
+  const label = name || (kind === '1' ? '1' : kind.replace('^2', '²'));
   const size = kind === '1' ? 26 : kind.includes('^2') ? 58 : 44;
   const color = kind === '1' ? C.one : kind === 'x^2' ? C.x2 : kind === 'x' ? C.x : kind === 'y' ? C.y : C.xy;
   const fs = kind === '1' ? 13 : 18;
@@ -67,7 +67,7 @@ export function tiles(groups, { cap = 12 } = {}) {
     const k = Math.abs(g.n);
     const show = Math.min(k, cap);
     let t = '';
-    for (let i = 0; i < show; i++) t += tile(g.kind, g.n < 0);
+    for (let i = 0; i < show; i++) t += tile(g.kind, g.n < 0, g.label);
     if (k > cap) t += `<span class="tile-more">… ${k} in all</span>`;
     return `<span class="tile-group">${t}</span>`;
   });

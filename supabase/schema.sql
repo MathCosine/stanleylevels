@@ -1,4 +1,4 @@
--- Stanley Levels: database setup.
+-- Orbit: database setup.
 -- Paste this whole file into Supabase → SQL Editor → Run. Safe to run again.
 
 create extension if not exists pgcrypto with schema extensions;

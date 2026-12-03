@@ -26,7 +26,7 @@ function shell(inner) {
   const tabs = [['overview', 'This week'], ['skills', 'Skill map'], ['sessions', 'Sessions'], ['mistakes', 'Mistake log'], ['report', 'Weekly report'], ['settings', 'Data & privacy']]
     .map(([k, l]) => `<button class="tab ${T.tab === k ? 'on' : ''}" data-tab="${k}">${l}</button>`).join('');
   return `${db.mode === 'demo' ? '<div class="banner">Preview mode: data is on this device only.</div>' : ''}
-  <div class="t-head"><h1>Stanley Levels · Tutor</h1>
+  <div class="t-head"><h1>Orbit · Tutor</h1>
     <div>${T.students.length ? `<select id="stu">${opts}</select>` : 'No students yet'} <button class="mini" id="out">Sign out</button></div></div>
   <nav class="tabs">${tabs}</nav>
   <div class="t-wrap"><div class="panel" id="panel">${inner}</div></div>`;

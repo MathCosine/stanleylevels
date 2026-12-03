@@ -12,8 +12,8 @@ Practice site for one 5th-grade student preparing for the AMC 8. The tutor (Thom
 - Ask Thomas before adding features that aren't in the plan.
 
 ## Plan
-Done: negatives (N), notation (M0), substitution (M1), combining and equivalence (M2), tutor dashboard, weekly PDF report.
-Next: M3 function machines and made-up operations, M4 fractions, M5 linear equations (balance-scale visual, step-by-step word problems with a "what is the question asking?" step). Then Phase 2: exponents, percent/ratio/rates, number theory, counting, geometry, SFFT.
+Done: all 13 planets (N, M0–M11: negatives through SFFT), solution walkthrough plus twin problem, planet rotation, tutor dashboard, weekly PDF report. The site is called Orbit.
+Next: whatever Thomas asks for after watching real sessions.
 
 ## Supabase
 Project ref `nwlhcjjkahujzosxrvbh`. Schema is in `supabase/schema.sql`. Change the schema through migrations, and keep RLS on for every table.

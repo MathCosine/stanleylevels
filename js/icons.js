@@ -6,17 +6,19 @@ export function planet(color, size = 46) {
     <ellipse cx="24" cy="25" rx="22" ry="6.5" fill="none" stroke="${color}" stroke-width="2.5" transform="rotate(-18 24 25)" opacity="0.55"/>
   </svg>`;
 }
-export function star(size = 18, fill = '#e07a1f') {
+export function star(size = 18, fill = '#d39a2c') {
   return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" aria-label="mastered"><path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.3l-5.9 3.3 1.3-6.6L2.5 9.4l6.6-.8z" fill="${fill}"/></svg>`;
 }
 export function lock(size = 14) {
   return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" aria-label="locked"><rect x="5" y="11" width="14" height="10" rx="2" fill="#b4b6bc"/><path d="M8 11V8a4 4 0 0 1 8 0v3" stroke="#b4b6bc" stroke-width="2.4" fill="none"/></svg>`;
 }
-export function mark(size = 40) {
+// Orbit wordmark symbol: a planet with a tilted ring and a small moon.
+export function mark(size = 40, { light = true } = {}) {
+  const ink = light ? '#f6f2ea' : '#13233b';
   return `<svg class="mark" width="${size}" height="${size}" viewBox="0 0 48 48" aria-hidden="true">
-    <rect width="48" height="48" rx="11" fill="#14213d"/>
-    <path d="M12 34 L22 24 L28 30 L37 15" stroke="#e07a1f" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
-    <circle cx="37" cy="15" r="3.5" fill="#fff"/>
+    <circle cx="24" cy="24" r="9" fill="${ink}"/>
+    <ellipse cx="24" cy="24" rx="20" ry="8" fill="none" stroke="${ink}" stroke-width="2.2" transform="rotate(-24 24 24)" opacity="0.9"/>
+    <circle cx="41.5" cy="15" r="3.4" fill="#e8692c"/>
   </svg>`;
 }
 export const PLANET_COLORS = {

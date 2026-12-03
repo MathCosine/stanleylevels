@@ -115,7 +115,7 @@ function minutesChart(perDay) {
   if (nextFocus.length) lede += ` Next week's focus is ${joinWords(list(nextFocus))}.`;
   const generated = new Date().toLocaleDateString([], { month: 'long', day: 'numeric', year: 'numeric' });
   const head = (n) => `<div class="letterhead"><div class="org">San Francisco Math Academy<small>AMC 8 preparation</small></div><div class="doc"><b>Weekly progress report</b>Page ${n} of 2</div></div>`;
-  const foot = `<div class="foot"><span>Practice data recorded by the Stanley Levels practice site.</span><span>Prepared ${generated}</span></div>`;
+  const foot = `<div class="foot"><span>Practice data recorded by Orbit, the SFMA practice site.</span><span>Prepared ${generated}</span></div>`;
 
   $app.innerHTML = `
   <div class="page">

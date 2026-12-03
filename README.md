@@ -1,8 +1,8 @@
-# Stanley Levels
+# Orbit
 
-A mastery-based practice site for AMC 8 basics. It starts at negative numbers and moves through notation, substitution and combining expressions.
+A mastery-based practice site for AMC 8 basics. Thirteen planets: negative numbers, notation, substitution, combining expressions, function machines and made-up operations, fractions, equations and word problems, exponents, percent/ratio/rates, number theory, counting and probability, geometry, and factor tricks (SFFT).
 
-- **Student** (`index.html`): sign in, then work a 20-problem session. A skill counts as mastered after 4 correct answers in a row, each on the first try with no hints. Mastered skills come back for review after 1, 3 and 7 days. He can't skip a problem: hints appear after 2 wrong tries, and a worked example (with different numbers) after 6.
+- **Student** (`index.html`): sign in, then work a 20-problem session. A skill counts as mastered after 4 correct answers in a row, each on the first try with no hints. Mastered skills come back for review after 1, 3 and 7 days. He can't skip a problem: hints appear after 2 wrong tries. After all 3 hints and one more miss he can open a step-by-step solution, and then must solve a fresh problem of the same kind on his own. When Thomas opens more than one planet, sessions rotate between them in blocks of 5 problems.
 - **Tutor** (`tutor.html`): this week's numbers, live status, skill map (open or lock planets, mark a skill mastered, reset it), sessions, a mistake log with "Replay" links, a backup download and a privacy note.
 - **Weekly report** (`report.html`): a two-page Letter report built from the database. Add a note, then click **Download PDF**.
 
@@ -41,7 +41,7 @@ Use **Tutor → Data & privacy → Download backup**, which saves a JSON file wi
 
 ## Preview mode
 
-If `js/config.js` has no URL, the site runs in a clearly labelled preview mode that saves to the browser only. Preview logins are `stanley` / `123456` and `thomas` / `123456`. Use it only to try the site out.
+If `js/config.js` has no URL, the site runs in a clearly labelled preview mode that saves to the browser only. Preview logins are `student` / `123456` and `thomas` / `123456`. Use it only to try the site out.
 
 ## Adding content
 
