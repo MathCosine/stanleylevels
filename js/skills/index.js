@@ -2,11 +2,20 @@ import negatives from './negatives.js';
 import notation from './notation.js';
 import variables from './variables.js';
 import combining from './combining.js';
+import machines from './machines.js';
+import fractions from './fractions.js';
+import equations from './equations.js';
+import powers from './powers.js';
+import rates from './rates.js';
+import numtheory from './numtheory.js';
+import counting from './counting.js';
+import geometry from './geometry.js';
+import pairs from './pairs.js';
 import { makeRng } from '../engine/rng.js';
 import { sameAsAnswer } from '../engine/check.js';
 
 // Curriculum order. Add new modules here.
-export const MODULES = [negatives, notation, variables, combining];
+export const MODULES = [negatives, notation, variables, combining, machines, fractions, equations, powers, rates, numtheory, counting, geometry, pairs];
 
 export const SKILLS = {};
 export const SKILL_ORDER = [];
@@ -24,13 +33,14 @@ export function generate(skillId, templateId, seed) {
   if (!t) throw new Error(`unknown template ${skillId}/${templateId}`);
   const pr = t.gen(makeRng(seed));
   for (const step of pr.steps) {
-    const seen = new Set();
-    step.wrongs = (step.wrongs || []).filter((w) => {
-      const key = String(w.v);
-      if (seen.has(key) || sameAsAnswer(step, w.v)) return false;
-      seen.add(key);
-      return true;
-    });
+    // Drop wrong answers that equal the answer or an earlier wrong answer.
+    const kept = [];
+    for (const w of step.wrongs || []) {
+      if (sameAsAnswer(step, w.v)) continue;
+      if (kept.some((k) => String(k.v) === String(w.v) || sameAsAnswer({ ...step, answer: k.v }, w.v))) continue;
+      kept.push(w);
+    }
+    step.wrongs = kept;
   }
   return { ...pr, skillId, templateId, seed, multiStep: !!(t.multiStep || pr.steps.length > 1) };
 }

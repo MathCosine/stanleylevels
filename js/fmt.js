@@ -41,3 +41,7 @@ export function htmlToText(html) {
     .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&')
     .replace(/\s+/g, ' ').trim();
 }
+
+// Stacked fraction for display. The hidden slash keeps plain-text copies readable.
+export const fr = (n, d) => `<span class="frac"><span>${n}</span><i>/</i><span>${d}</span></span>`;
+export const mixedHtml = (w, n, d) => `${w}${fr(n, d)}`;

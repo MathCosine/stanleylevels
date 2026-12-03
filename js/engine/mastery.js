@@ -71,7 +71,14 @@ export function unlockedSkills(modules, progress, access = {}) {
 export function pickSkill({ modules, progress, access, now = new Date(), index, rng }) {
   const order = modules.flatMap((m) => m.skills.map((s) => s.id));
   const unlocked = unlockedSkills(modules, progress, access);
-  const focus = order.find((id) => unlocked.has(id) && !isMastered(progress[id]));
+  // One focus skill per open planet (its first unmastered skill). When Thomas has opened
+  // more than one planet, rotate between them in blocks of 5 problems, starting on a
+  // different planet each day, so older topics stay fresh.
+  const focusList = modules
+    .map((m) => m.skills.map((s) => s.id).find((id) => unlocked.has(id) && !isMastered(progress[id])))
+    .filter(Boolean);
+  const day = Math.floor(now.getTime() / 86400000);
+  const focus = focusList.length ? focusList[(Math.floor(index / 5) + day) % focusList.length] : undefined;
   const mastered = order.filter((id) => isMastered(progress[id]));
   const due = mastered.filter((id) => isDue(progress[id], now));
   const reviewTurn = index % 4 === 3;

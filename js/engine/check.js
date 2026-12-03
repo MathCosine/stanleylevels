@@ -1,5 +1,33 @@
-import { parseNumber, toR, eq as req, neg as rneg } from './rational.js';
-import { parse, toPoly, polyEq, pneg, formProblem } from './expr.js';
+import { parseNumber, toR, eq as req, neg as rneg, gcd, div as rdiv } from './rational.js';
+import { parse, toPoly, polyEq, pneg, formProblem, varsOf } from './expr.js';
+
+// "3x + 5 = 20" -> polynomial of (left - right)
+function eqPoly(text) {
+  const parts = String(text).split('=');
+  if (parts.length !== 2 || !parts[0].trim() || !parts[1].trim()) return null;
+  return subtract(toPoly(parse(parts[0])), toPoly(parse(parts[1])));
+}
+function subtract(l, r) {
+  const out = { ...l };
+  for (const k in r) {
+    const v = k in out ? { n: out[k].n * r[k].d - r[k].n * out[k].d, d: out[k].d * r[k].d } : { n: -r[k].n, d: r[k].d };
+    if (v.n === 0) delete out[k]; else { const g = gcd(v.n, v.d) || 1; out[k] = { n: v.n / g, d: v.d / g }; }
+  }
+  return out;
+}
+// Same equation if one side-difference is a non-zero multiple of the other.
+function sameEquation(a, b) {
+  const ka = Object.keys(a), kb = Object.keys(b);
+  if (!ka.length || ka.length !== kb.length || !ka.every((k) => k in b)) return false;
+  const k = rdiv(a[ka[0]], b[ka[0]]);
+  return ka.every((key) => req(rdiv(a[key], b[key]), k));
+}
+// Is the typed fraction in lowest terms? (decimals and whole numbers pass)
+function lowestTerms(raw) {
+  const m = String(raw).trim().match(/(\d+)\s*\/\s*(\d+)\s*$/);
+  if (!m) return true;
+  return gcd(Number(m[1]), Number(m[2])) === 1;
+}
 
 // Check one step of a problem.
 // status: 'correct' | 'wrong' | 'invalid' (could not read; not counted) | 'empty'
@@ -17,7 +45,12 @@ export function checkStep(step, raw) {
     const r = parseNumber(raw);
     if (!r) return { status: 'invalid', msg: 'Type a number, like −12, 3/4 or 2 1/4.' };
     const ans = toR(step.answer);
-    if (req(r, ans)) return { status: 'correct' };
+    if (req(r, ans)) {
+      if (step.lowest && !lowestTerms(raw)) return { status: 'wrong', code: 'frac_simplify', msg: 'Right value! Now simplify the fraction as far as it goes.', formOnly: true };
+      if (step.improper && /\d\s+\d/.test(raw.trim())) return { status: 'wrong', code: 'frac_form', msg: 'Same value! Now write it as one fraction, like 11/4.', formOnly: true };
+      if (step.mixed && !/^-?\d+\s+\d+\s*\/\s*\d+$/.test(raw.trim().replace(/[−–]/g, '-'))) return { status: 'wrong', code: 'frac_form', msg: 'Same value! Now write it as a mixed number, like 2 3/4.', formOnly: true };
+      return { status: 'correct' };
+    }
     for (const w of step.wrongs || []) if (req(r, toR(w.v))) return { status: 'wrong', code: w.code, msg: w.msg };
     if (ans.n !== 0 && req(r, rneg(ans))) return { status: 'wrong', code: 'sign', msg: 'Close! The size is right, but check the sign.' };
     return { status: 'wrong', code: 'other', msg: 'Not quite. Try again.' };
@@ -41,6 +74,21 @@ export function checkStep(step, raw) {
     if (Object.keys(ans).length && polyEq(p, pneg(ans))) return { status: 'wrong', code: 'sign', msg: 'Close! Check the signs.' };
     return { status: 'wrong', code: 'other', msg: 'Not quite. Try again.' };
   }
+  if (step.kind === 'equation') {
+    let p;
+    try { p = eqPoly(raw); } catch { p = undefined; }
+    if (p === null) return { status: 'invalid', msg: 'Write an equation with one = sign, like 2x + 3 = 15.' };
+    if (p === undefined) return { status: 'invalid', msg: "I can't read that yet. Check the signs and brackets." };
+    if (!varsOf(p).length) return { status: 'invalid', msg: 'Your equation needs the letter in it.' };
+    const ans = eqPoly(step.answer);
+    if (sameEquation(p, ans)) return { status: 'correct' };
+    for (const w of step.wrongs || []) {
+      let wp;
+      try { wp = eqPoly(w.v); } catch { continue; }
+      if (wp && sameEquation(p, wp)) return { status: 'wrong', code: w.code, msg: w.msg };
+    }
+    return { status: 'wrong', code: 'equation_setup', msg: 'That equation does not match the story. Read it again one sentence at a time.' };
+  }
   throw new Error('unknown step kind ' + step.kind);
 }
 
@@ -49,6 +97,7 @@ export function sameAsAnswer(step, v) {
   try {
     if (step.kind === 'choice') return String(v) === String(step.answer);
     if (step.kind === 'number') return req(toR(v), toR(step.answer));
+    if (step.kind === 'equation') return sameEquation(eqPoly(v), eqPoly(step.answer));
     return polyEq(toPoly(parse(v)), toPoly(parse(step.answer)));
   } catch { return true; }
 }

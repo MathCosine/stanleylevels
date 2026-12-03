@@ -153,3 +153,54 @@ svg.vis { width: 100%; height: auto; max-width: 640px; }
   .answer-row { flex-wrap: wrap; }
   .side { grid-template-columns: 1fr; }
 }
+
+/* ---------- new pieces ---------- */
+.keypad.equation { grid-template-columns: repeat(4, 1fr); }
+.frac { display: inline-flex; flex-direction: column; align-items: center; vertical-align: middle; font-size: 0.9em; line-height: 1.05; margin: 0 0.15em; }
+.frac > span:first-child { border-bottom: 2px solid currentColor; padding: 0 0.2em; }
+.frac > i { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.dice { border-collapse: collapse; font-size: 0.95rem; font-family: var(--round); }
+.dice th, .dice td { width: 38px; height: 34px; text-align: center; border: 1px solid #d9d5ca; }
+.dice th { background: var(--soft); color: var(--muted); font-weight: 600; }
+.dice td.hit { background: #fdebd8; color: #8a4a0f; font-weight: 700; box-shadow: inset 0 0 0 2px var(--accent); }
+.twin-banner { max-width: 760px; margin: 0 auto 10px; background: #eef2fa; color: #24407a; border-left: 4px solid var(--primary); border-radius: 8px; padding: 10px 14px; font-weight: 600; font-family: var(--round); }
+.offer { margin-top: 12px; padding: 14px; border: 1px dashed #b9c4dc; border-radius: 10px; background: #f8f9fc; }
+.offer p { margin: 0 0 10px; }
+.worked.reveal ol { margin: 8px 0; padding-left: 1.3em; }
+.worked.reveal li { margin: 6px 0; }
+.planet.closed { padding-bottom: 18px; background: #fbfaf7; }
+.planet.closed .planet-head { justify-content: flex-start; }
+.planet.closed .planet-head > svg:last-child { margin-left: auto; opacity: 0.55; }
+.planet.closed h2 { color: #6d7487; }
+.burst { position: relative; width: 120px; height: 100px; margin: 0 auto; display: grid; place-items: center; }
+.burst i { position: absolute; left: 50%; top: 50%; width: 3px; height: 16px; margin: -8px 0 0 -1.5px; border-radius: 2px; background: var(--accent); transform: rotate(var(--a)) translateY(-46px); opacity: 0; }
+
+/* ---------- motion ---------- */
+@keyframes rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes slide { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+@keyframes shake { 0%, 100% { transform: none; } 20% { transform: translateX(-6px); } 40% { transform: translateX(5px); } 60% { transform: translateX(-3px); } 80% { transform: translateX(2px); } }
+@keyframes pop { 0% { transform: scale(1); } 40% { transform: scale(1.35); } 100% { transform: scale(1); } }
+@keyframes glow { from { background: #d9efe1; } to { background: transparent; } }
+@keyframes ray { 0% { opacity: 0; transform: rotate(var(--a)) translateY(-26px) scaleY(0.4); } 30% { opacity: 1; } 100% { opacity: 0; transform: rotate(var(--a)) translateY(-58px) scaleY(1); } }
+@keyframes spin-in { from { opacity: 0; transform: scale(0.4) rotate(-40deg); } to { opacity: 1; transform: none; } }
+
+@media (prefers-reduced-motion: no-preference) {
+  .planet, .launch { animation: rise 0.45s cubic-bezier(.2,.7,.3,1) both; animation-delay: calc(var(--i, 0) * 45ms); }
+  .card.problem.enter, .card.lesson, .card.summary, .login-card { animation: rise 0.4s cubic-bezier(.2,.7,.3,1) both; }
+  .twin-banner { animation: rise 0.4s ease-out both; }
+  .feedback.good, .feedback.wrong, .feedback.info { animation: slide 0.22s ease-out; }
+  .shake { animation: shake 0.38s ease-in-out; }
+  .dot.pop { animation: pop 0.45s ease-out 0.1s; }
+  .done-step.pop { animation: glow 0.9s ease-out; border-radius: 6px; }
+  .hint.fresh { animation: rise 0.35s ease-out both; }
+  .worked.reveal li { animation: rise 0.4s ease-out both; animation-delay: calc(0.25s + var(--i) * 0.55s); }
+  .worked.reveal > p { animation: rise 0.4s ease-out both; animation-delay: 1.6s; }
+  .btn, .key { transition: transform 0.08s ease, background-color 0.15s ease, border-color 0.15s ease; }
+  .btn:active:not(:disabled), .key:active { transform: scale(0.96); }
+  .fill { transition: width 0.6s cubic-bezier(.2,.7,.3,1); }
+  .big-msg { animation: rise 0.3s ease-out both; }
+  .overlay { animation: slide 0.2s ease-out; }
+  .burst i { animation: ray 0.9s ease-out 0.15s both; }
+  .burst svg { animation: spin-in 0.5s cubic-bezier(.2,1.4,.4,1) both; }
+  .choice:hover:not(:disabled) { border-color: #b9c4dc; }
+}

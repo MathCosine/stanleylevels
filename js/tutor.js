@@ -74,7 +74,7 @@ async function overview() {
   <div class="kpis">
     <div class="kpi"><b>${complete} / 4</b><span>sessions completed (week of ${fmtDay(ws)})</span></div>
     <div class="kpi"><b>${minutes(sess)} / 120</b><span>active minutes</span></div>
-    <div class="kpi"><b>${r.n}</b><span>problems solved</span></div>
+    <div class="kpi"><b>${r.solved ?? 0}</b><span>problems solved</span></div>
     <div class="kpi"><b>${r.firstTry ?? '–'}%</b><span>right first try, no hints</span></div>
     <div class="kpi"><b>${r.hint ?? '–'}%</b><span>needed a hint</span></div>
     <div class="kpi"><b>${fast}</b><span>very fast answers on multi-step problems (&lt; 3 s)</span></div>

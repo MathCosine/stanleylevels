@@ -19,4 +19,7 @@ export function mark(size = 40) {
     <circle cx="37" cy="15" r="3.5" fill="#fff"/>
   </svg>`;
 }
-export const PLANET_COLORS = { N: '#3a66c4', M0: '#7a5bc7', M1: '#d0832b', M2: '#2f8a5f' };
+export const PLANET_COLORS = {
+  N: '#3a66c4', M0: '#7a5bc7', M1: '#d0832b', M2: '#2f8a5f', M3: '#b8475a', M4: '#2a8c95',
+  M5: '#5a6fb8', M6: '#c26a2e', M7: '#3f8f4a', M8: '#8a4fa8', M9: '#c0902a', M10: '#2f7aa8', M11: '#9a5a3c',
+};

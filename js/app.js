@@ -26,9 +26,9 @@ function banner() {
   if (db.mode === 'demo') return '<div class="banner">Preview mode: progress is saved only on this device. Set up Supabase (see README) to save it online.</div>';
   return '';
 }
-function stars(n, of) {
-  let s = '<span class="dots" aria-label="streak">';
-  for (let i = 0; i < of; i++) s += `<span class="dot${i < n ? ' on' : ''}"></span>`;
+function stars(n, of, popAt = -1) {
+  let s = `<span class="dots" aria-label="streak ${n} of ${of}">`;
+  for (let i = 0; i < of; i++) s += `<span class="dot${i < n ? ' on' : ''}${i === popAt ? ' pop' : ''}"></span>`;
   return s + '</span>';
 }
 const statusOf = (id) => S.progress[id]?.status || 'not_started';
@@ -83,7 +83,7 @@ function renderMap() {
   const unlocked = unlockedSkills(MODULES, S.progress, S.access);
   const now = new Date();
   const resume = loadResumable();
-  const planets = MODULES.map((mod) => {
+  const planets = MODULES.map((mod, mi) => {
     const mastered = mod.skills.filter((s) => statusOf(s.id) === 'mastered').length;
     const items = mod.skills.map((s) => {
       const st = statusOf(s.id);
@@ -96,7 +96,9 @@ function renderMap() {
       else badge = '<span class="tag-s new">next up</span>';
       return `<li class="${unlocked.has(s.id) || st === 'mastered' ? '' : 'locked'}"><span>${esc(s.title)}</span>${badge}</li>`;
     }).join('');
-    return `<section class="planet"><div class="planet-head">${planet(PLANET_COLORS[mod.id] || '#3a66c4')}<div><h2>${esc(mod.title)}</h2><div class="muted">${esc(mod.subtitle)} · ${mastered} of ${mod.skills.length} mastered</div></div></div><ul class="skills">${items}</ul></section>`;
+    const started = mod.skills.some((s) => unlocked.has(s.id) || statusOf(s.id) !== 'not_started');
+    if (!started) return `<section class="planet closed" style="--i:${mi}"><div class="planet-head">${planet(PLANET_COLORS[mod.id] || '#3a66c4')}<div><h2>${esc(mod.title)}</h2><div class="muted">${esc(mod.subtitle)} · ${mod.skills.length} skills</div></div>${lock()}</div></section>`;
+    return `<section class="planet" style="--i:${mi}"><div class="planet-head">${planet(PLANET_COLORS[mod.id] || '#3a66c4')}<div><h2>${esc(mod.title)}</h2><div class="muted">${esc(mod.subtitle)} · ${mastered} of ${mod.skills.length} mastered</div></div></div><ul class="skills">${items}</ul></section>`;
   }).join('');
   const nothing = !pickSkill({ modules: MODULES, progress: S.progress, access: S.access, index: 0, rng });
   $app.innerHTML = h`${banner()}
@@ -168,7 +170,7 @@ function launchProblem(skill, isReview, fixed = null) {
   S.problem = {
     pr, skill, isReview, uid: db.uuid(), stepIdx: 0, triesThisStep: 0, hintsShown: 0,
     clean: true, stepShownAt: Date.now(), done: false, doneSteps: [], replay: !!fixed?.replay, input: '',
-    question: htmlToText(pr.prompt),
+    question: htmlToText(pr.prompt), twin: !!fixed?.twin, entered: false,
   };
   renderProblem();
 }
@@ -229,8 +231,10 @@ function keypad(step) {
   if (step.kind === 'choice') return '';
   const keys = step.kind === 'number'
     ? ['7', '8', '9', '4', '5', '6', '1', '2', '3', '−', '0', '⌫'].concat(step.allowFraction ? ['/', ' '] : [])
-    : ['7', '8', '9', '+', '4', '5', '6', '−', '1', '2', '3', '(', '0', ...(step.vars || ['x']), '²', ')', '⌫'];
-  return `<div class="keypad ${step.kind}">${keys.map((k) => `<button type="button" class="key${k === '⌫' ? ' back' : ''}" data-key="${esc(k)}">${k === ' ' ? 'space' : esc(k)}</button>`).join('')}</div>`;
+    : step.kind === 'equation'
+      ? ['7', '8', '9', '+', '4', '5', '6', '−', '1', '2', '3', '(', '0', ...(step.vars || ['x']), ')', '=', '⌫']
+      : ['7', '8', '9', '+', '4', '5', '6', '−', '1', '2', '3', '(', '0', ...(step.vars || ['x']), '²', ')', '⌫'];
+  return `<div class="keypad ${step.kind}">${keys.map((k) => `<button type="button" class="key${k === '⌫' ? ' back' : ''}" data-key="${esc(k)}"${k === '⌫' ? ' aria-label="delete"' : ''}>${k === ' ' ? 'space' : esc(k)}</button>`).join('')}</div>`;
 }
 
 function renderProblem() {
@@ -240,7 +244,15 @@ function renderProblem() {
   const prog = S.progress[skill.id] || blankProgress(skill.id);
   const n = S.session ? S.session.problems_done : 0;
   const target = S.session ? S.session.target : 1;
-  const hints = pr.hints.slice(0, P.hintsShown).map((hh, i) => `<div class="hint"><b>Hint ${i + 1}</b> ${hh.text}${hh.visual || ''}</div>`).join('');
+  const hints = pr.hints.slice(0, P.hintsShown).map((hh, i) => `<div class="hint${i === P.hintsShown - 1 && P.newHint ? ' fresh' : ''}"><b>Hint ${i + 1}</b> ${hh.text}${hh.visual || ''}</div>`).join('');
+  P.newHint = false;
+  const fillFrom = S.lastFill ?? (100 * n) / target;
+  const fillTo = (100 * n) / target;
+  S.lastFill = fillTo;
+  const solution = P.solutionShown
+    ? `<div class="worked reveal"><b>Here is how to solve it</b><ol>${pr.solution.map((l, i) => `<li style="--i:${i}">${l}</li>`).join('')}</ol><p class="muted">Read each line. Next you get one like it with new numbers.</p></div>`
+    : '';
+  const solveBtn = !P.done && P.hintsShown >= 3 && !P.replay;
   const doneSteps = P.doneSteps.map((d) => `<div class="done-step">✓ ${d.label ? d.label + ': ' : ''}<b>${d.shown}</b></div>`).join('');
   let inputArea = '';
   if (!P.done) {
@@ -252,7 +264,7 @@ function renderProblem() {
         ${step.unit ? `<span class="unit">${esc(step.unit)}</span>` : ''}
         <button class="btn big primary" type="submit">Check</button>
       </form>
-      ${step.kind === 'expr' ? `<div class="preview">You wrote: <span id="pv">${P.input ? ex(P.input) : '…'}</span></div>` : ''}
+      ${step.kind === 'expr' || step.kind === 'equation' ? `<div class="preview">You wrote: <span id="pv">${P.input ? ex(P.input) : '…'}</span></div>` : ''}
       ${keypad(step)}`;
     }
   }
@@ -260,15 +272,16 @@ function renderProblem() {
   <header class="topbar"><div class="bar-in">
     ${mark(28)}
     ${P.replay ? '<span>Replay for the tutor. Nothing is saved.</span>' : `
-    <div class="track" title="${n} of ${target}"><div class="fill" style="width:${(100 * n) / target}%"></div></div>
+    <div class="track" title="${n} of ${target}"><div class="fill" data-to="${fillTo}" style="width:${fillFrom}%"></div></div>
     <span><b>${n}</b> of ${target}</span><span><b>${S.xp}</b> XP</span>`}
   </div></header>
   <main class="play">
     <div class="skill-line">
       <span class="skill-name">${P.isReview ? '<span class="tag-s due">REVIEW</span> ' : ''}${esc(skill.title)}</span>
-      ${!P.isReview && !P.replay ? stars(prog.streak || 0, needed(prog)) : ''}
+      ${!P.isReview && !P.replay ? stars(prog.streak || 0, needed(prog), P.done && P.popDot != null ? P.popDot : -1) : ''}
     </div>
-    <div class="card problem">
+    ${P.twin && !P.done ? '<div class="twin-banner">Your turn: same kind of problem, new numbers.</div>' : ''}
+    <div class="card problem${P.entered ? '' : ' enter'}">
       <div class="q">${pr.prompt}</div>
       ${pr.visual || ''}
       ${doneSteps}
@@ -276,22 +289,46 @@ function renderProblem() {
       ${inputArea}
       <div id="fb" class="feedback"></div>
       ${hints ? `<div class="hints">${hints}</div>` : ''}
-      <div id="example"></div>
+      <div id="example">${solution}${solveBtn && P.offerSolution ? '<div class="offer"><p>Still stuck? That is fine. Let\'s look at the solution together.</p><button class="btn primary" id="solve">Show me the solution</button></div>' : ''}</div>
       <div class="tools">
-        ${!P.done ? `<button class="btn ghost" id="stuck" ${P.hintsShown >= 3 ? 'disabled' : ''}>I'm stuck, show a hint</button>` : ''}
+        ${!P.done ? (solveBtn ? (P.offerSolution ? '' : '<button class="btn ghost" id="solve">Show me the solution</button>') : `<button class="btn ghost" id="stuck">I'm stuck, show a hint</button>`) : ''}
         <button class="btn ghost" id="lesson">See the lesson again</button>
         ${P.replay ? '<button class="btn ghost" id="sol">Show solution</button>' : ''}
       </div>
-      ${P.done ? `<div class="next-row">${P.doneMsg || ''}<button class="btn huge primary" id="next">${S.session && S.session.problems_done >= S.session.target ? 'Finish' : 'Next'}</button></div>` : ''}
+      ${P.done ? `<div class="next-row">${P.doneMsg || ''}<button class="btn huge primary" id="next">${P.solutionShown ? 'Try one like it' : S.session && S.session.problems_done >= S.session.target ? 'Finish' : 'Next'}</button></div>` : ''}
     </div>
   </main>`;
+  P.entered = true;
+  const fill = $app.querySelector('.fill');
+  if (fill && fillFrom !== fillTo) requestAnimationFrame(() => requestAnimationFrame(() => { fill.style.width = fillTo + '%'; }));
+  $app.querySelectorAll('[data-count]').forEach(countUp);
   wireProblem();
 }
 
 function setFeedback(kind, html) {
   const fb = document.getElementById('fb');
+  fb.className = 'feedback';
+  void fb.offsetWidth; // restart the slide-in animation
   fb.className = 'feedback ' + kind;
   fb.innerHTML = html;
+}
+// Count a number up from 0 (XP gains). Skipped when Reduce Motion is on.
+function countUp(el) {
+  const to = Number(el.dataset.count);
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches || !to) { el.textContent = '+' + to; return; }
+  const t0 = performance.now(), dur = 600;
+  const tick = (t) => {
+    const k = Math.min(1, (t - t0) / dur);
+    el.textContent = '+' + Math.round(to * (1 - (1 - k) ** 3));
+    if (k < 1) requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
+function shake(el) {
+  if (!el) return;
+  el.classList.remove('shake');
+  void el.offsetWidth;
+  el.classList.add('shake');
 }
 
 function wireProblem() {
@@ -315,24 +352,46 @@ function wireProblem() {
   }
   document.querySelectorAll('[data-choice]').forEach((b) => { b.onclick = () => submit(b.dataset.choice, b); });
   const stuck = document.getElementById('stuck');
-  if (stuck) stuck.onclick = () => { if (P.hintsShown < 3) { P.hintsShown++; P.clean = false; renderProblem(); } };
+  if (stuck) stuck.onclick = () => { if (P.hintsShown < 3) { P.hintsShown++; P.newHint = true; P.clean = false; renderProblem(); } };
+  const solve = document.getElementById('solve');
+  if (solve) solve.onclick = showSolution;
   document.getElementById('lesson').onclick = () => showLessonOverlay(P.skill);
   const sol = document.getElementById('sol');
   if (sol) sol.onclick = () => { document.getElementById('example').innerHTML = `<div class="worked"><b>Solution</b><ol>${P.pr.solution.map((l) => `<li>${l}</li>`).join('')}</ol></div>`; };
   const next = document.getElementById('next');
-  if (next) next.onclick = () => { if (P.replay) return launchProblem(P.skill, false, { templateId: P.pr.templateId, seed: randomSeed(), replay: true }); nextProblem(); };
-  if (P.wrongSteak >= 6) offerExample();
+  if (next) next.onclick = () => {
+    if (P.replay) return launchProblem(P.skill, false, { templateId: P.pr.templateId, seed: randomSeed(), replay: true });
+    if (P.solutionShown) return launchProblem(P.skill, P.isReview, { templateId: P.pr.templateId, seed: randomSeed(), twin: true });
+    nextProblem();
+  };
 }
 
-function offerExample() {
+// After all three hints and another miss: walk through the solution, then give a twin
+// problem (same template, new numbers) that he has to solve himself.
+function showSolution() {
   const P = S.problem;
-  const box = document.getElementById('example');
-  if (!box || P.done) return;
-  box.innerHTML = '<button class="btn ghost" id="ex">Show me a worked example (different numbers)</button>';
-  document.getElementById('ex').onclick = () => {
-    const other = generate(P.skill.id, P.pr.templateId, (P.pr.seed ^ 0x5bd1e995) >>> 0);
-    box.innerHTML = `<div class="worked"><b>Worked example</b><div class="q small">${other.prompt}</div><ol>${other.solution.map((l) => `<li>${l}</li>`).join('')}</ol><p class="muted">Now try yours the same way.</p></div>`;
-  };
+  if (P.done) return;
+  P.solutionShown = true;
+  P.done = true;
+  P.clean = false;
+  if (!P.replay && S.session) {
+    db.logAttempt({
+      student_id: S.profile.id, session_id: S.session.id, problem_id: P.uid,
+      skill_id: P.skill.id, template_id: P.pr.templateId, seed: P.pr.seed,
+      step: P.stepIdx, step_count: P.pr.steps.length, try_number: P.triesThisStep + 1,
+      answer: '(asked for the solution)', correct: false, hints_used: P.hintsShown, time_ms: Date.now() - P.stepShownAt,
+      mistake_code: 'solution_shown', fast: false, is_review: P.isReview,
+      question: P.question.slice(0, 300),
+    });
+    const id = P.skill.id;
+    const { prog, event } = applyResult(S.progress[id] || blankProgress(id), false);
+    S.progress[id] = prog;
+    db.saveProgress(S.profile.id, prog);
+    S.sessionEvents.push({ skillId: id, event, clean: false });
+    persistSession();
+  }
+  P.doneMsg = '';
+  renderProblem();
 }
 
 function showLessonOverlay(skill) {
@@ -365,27 +424,30 @@ function submit(raw, btn) {
     });
   }
   if (correct) {
-    const shown = step.kind === 'choice' ? (step.math ? ex(raw) : esc(raw)) : step.kind === 'expr' ? ex(String(raw).replace(/²/g, '^2')) : esc(raw);
+    const shown = step.kind === 'choice' ? (step.math ? ex(raw) : esc(raw)) : step.kind === 'expr' || step.kind === 'equation' ? ex(String(raw).replace(/²/g, '^2')) : esc(raw);
     P.doneSteps.push({ label: step.label, shown });
     P.input = '';
-    P.wrongSteak = 0;
+    P.offerSolution = false;
     if (P.stepIdx < P.pr.steps.length - 1) {
       P.stepIdx++; P.triesThisStep = 0; P.stepShownAt = now;
       renderProblem();
+      document.querySelector('.done-step:last-of-type')?.classList.add('pop');
       setFeedback('good', step.successMsg || 'Right. Now the next part.');
       return;
     }
     return finishProblem(step.successMsg);
   }
   P.clean = false;
-  P.wrongSteak = (P.wrongSteak || 0) + 1;
-  if (btn) btn.classList.add('picked-wrong');
   const before = P.hintsShown;
   if (P.triesThisStep >= 2) P.hintsShown = Math.min(3, Math.max(P.hintsShown, P.triesThisStep - 1));
+  // A miss with all three hints already on screen: offer the solution.
+  const offerNow = before >= 3 && !P.replay && !P.offerSolution;
+  if (offerNow) P.offerSolution = true;
   const lead = P.triesThisStep === 1 ? 'Not yet. ' : '';
-  if (P.hintsShown !== before) { renderProblem(); }
-  setFeedback('wrong', `${lead}${res.msg ? esc(res.msg).replace(/(\d)x²/g, '$1x²') : 'Try again.'}${P.hintsShown > before ? ' <b>A hint is below.</b>' : ''}`);
-  if (P.wrongSteak >= 6) offerExample();
+  if (P.hintsShown !== before || offerNow) { P.newHint = P.hintsShown !== before; renderProblem(); }
+  if (btn) document.querySelector(`[data-choice="${CSS.escape(btn.dataset.choice)}"]`)?.classList.add('picked-wrong');
+  shake(document.getElementById('ans') || document.querySelector('.choices'));
+  setFeedback('wrong', `${lead}${res.msg ? esc(res.msg) : 'Try again.'}${P.hintsShown > before ? ' <b>A hint is below.</b>' : ''}`);
 }
 
 function finishProblem(successMsg) {
@@ -396,6 +458,7 @@ function finishProblem(successMsg) {
   const prev = S.progress[id] || blankProgress(id);
   const { prog, event } = applyResult(prev, P.clean);
   S.progress[id] = prog;
+  P.popDot = P.clean && !P.isReview && prog.status !== 'mastered' ? (prog.streak || 0) - 1 : null;
   db.saveProgress(S.profile.id, prog);
   let gain = P.clean ? 10 : 5;
   if (event === 'mastered') gain += 25;
@@ -410,7 +473,7 @@ function finishProblem(successMsg) {
   let extra = '';
   if (event === 'review_failed') extra = '<p class="muted">This one needs a bit more practice. It will come back soon.</p>';
   else if (!P.clean && !P.isReview) extra = `<p class="muted">To count toward mastery it has to be right the first time, with no hints. Here comes another one like it.</p>`;
-  P.doneMsg = `<p class="good big-msg">${praise} <span class="xp">+${gain} XP</span></p>${successMsg ? `<p>${successMsg}</p>` : ''}${extra}`;
+  P.doneMsg = `<p class="good big-msg">${P.twin && P.clean ? 'You did it yourself.' : praise} <span class="xp"><span data-count="${gain}">+${gain}</span> XP</span></p>${successMsg ? `<p>${successMsg}</p>` : ''}${extra}`;
   renderProblem();
   if (event === 'mastered') celebrate(P.skill);
 }
@@ -418,7 +481,8 @@ function finishProblem(successMsg) {
 function celebrate(skill) {
   const div = document.createElement('div');
   div.className = 'overlay';
-  div.innerHTML = `<div class="card celebrate">${star(64)}<h1>Skill mastered</h1><p>Four in a row with no hints: <b>${esc(skill.title)}</b> is done. It will come back for a quick review in a day.</p><p class="xp">+25 XP</p><button class="btn big primary">Continue</button></div>`;
+  const rays = Array.from({ length: 12 }, (_, i) => `<i style="--a:${i * 30}deg"></i>`).join('');
+  div.innerHTML = `<div class="card celebrate"><div class="burst">${rays}${star(64)}</div><h1>Skill mastered</h1><p>Four in a row with no hints: <b>${esc(skill.title)}</b> is done. It will come back for a quick review in a day.</p><p class="xp">+25 XP</p><button class="btn big primary">Continue</button></div>`;
   div.querySelector('button').onclick = () => div.remove();
   document.body.appendChild(div);
 }

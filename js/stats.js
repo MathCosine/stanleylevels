@@ -26,6 +26,7 @@ export function rates(problems) {
   const pct = (k) => Math.round((100 * k) / n);
   return {
     n,
+    solved: problems.filter((p) => p.solved).length,
     firstTry: pct(problems.filter((p) => p.clean).length),
     hint: pct(problems.filter((p) => p.hints > 0).length),
     retry: pct(problems.filter((p) => p.retried).length),
@@ -61,7 +62,7 @@ export const minutes = (sessions) => Math.round(sessions.reduce((a, s) => a + (s
 export function topMistakes(attempts, k = 3) {
   const counts = new Map();
   for (const a of attempts) {
-    if (a.correct || !a.mistake_code || a.mistake_code === 'other') continue;
+    if (a.correct || !a.mistake_code || a.mistake_code === 'other' || a.mistake_code === 'solution_shown') continue;
     if (!counts.has(a.mistake_code)) counts.set(a.mistake_code, { code: a.mistake_code, n: 0, example: a });
     counts.get(a.mistake_code).n++;
   }

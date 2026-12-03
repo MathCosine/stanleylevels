@@ -119,3 +119,127 @@ export function valueTable(rule, xs, ys) {
   s += `<tr><th>${rule}</th>${ys.map((y) => `<td>${y}</td>`).join('')}</tr></table>`;
   return `<div class="vis">${s}</div>`;
 }
+
+// ---------- more visuals ----------
+// Function machine: input → [op] → [op] → output
+export function machine(input, ops, output) {
+  const boxW = 86, gap = 34, h = 54, y = 18;
+  const items = [{ t: input, kind: 'io' }, ...ops.map((o) => ({ t: o, kind: 'op' })), { t: output, kind: 'io' }];
+  let x = 6, s = '';
+  items.forEach((it, i) => {
+    const w = it.kind === 'io' ? 64 : boxW;
+    if (it.kind === 'op') {
+      s += `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="8" fill="#14213d"/>`;
+      s += `<circle cx="${x + 12}" cy="${y + 12}" r="3" fill="#e07a1f"/><circle cx="${x + w - 12}" cy="${y + 12}" r="3" fill="#e07a1f"/>`;
+      s += `<text x="${x + w / 2}" y="${y + h / 2 + 7}" text-anchor="middle" font-size="20" font-weight="700" fill="#fff">${esc(it.t)}</text>`;
+    } else {
+      s += `<rect x="${x}" y="${y + 6}" width="${w}" height="${h - 12}" rx="21" fill="#fff" stroke="#14213d" stroke-width="2"/>`;
+      s += `<text x="${x + w / 2}" y="${y + h / 2 + 7}" text-anchor="middle" font-size="20" font-weight="700" fill="${it.t === '?' ? C.b : C.ink}">${esc(it.t)}</text>`;
+    }
+    if (i < items.length - 1) s += `<path d="M${x + w + 6} ${y + h / 2} h${gap - 14}" stroke="${C.soft}" stroke-width="2.5"/><path d="M${x + w + gap - 6} ${y + h / 2} l-8 -5 v10 z" fill="${C.soft}"/>`;
+    x += w + gap;
+  });
+  return `<svg class="vis" viewBox="0 0 ${x - gap + 12} ${h + 36}" style="max-width:${x - gap + 12}px">${s}</svg>`;
+}
+
+// Fraction bar: n of d parts shaded
+export function fractionBar(n, d, { color = C.a, label = true } = {}) {
+  const W = 300, H = 34;
+  let s = '';
+  const whole = Math.max(1, Math.ceil(n / d));
+  for (let b = 0; b < whole; b++) {
+    for (let i = 0; i < d; i++) {
+      const filled = b * d + i < n;
+      s += `<rect x="${b * (W + 12) + (i * W) / d}" y="2" width="${W / d}" height="${H}" fill="${filled ? color : '#fff'}" stroke="${C.ink}" stroke-width="1.5"/>`;
+    }
+  }
+  const total = whole * (W + 12);
+  if (label) s += `<text x="${total}" y="${H / 2 + 8}" font-size="18" font-weight="700" fill="${C.ink}">${n}/${d}</text>`;
+  return `<svg class="vis" viewBox="0 0 ${total + 50} ${H + 6}" style="max-width:${total + 50}px">${s}</svg>`;
+}
+
+// Balance scale with labels on each pan
+export function balance(left, right) {
+  const s = `<line x1="200" y1="30" x2="200" y2="150" stroke="${C.ink}" stroke-width="4"/>
+    <path d="M170 150 h60 l-10 14 h-40 z" fill="${C.ink}"/>
+    <line x1="60" y1="40" x2="340" y2="40" stroke="${C.ink}" stroke-width="4" stroke-linecap="round"/>
+    <circle cx="200" cy="40" r="7" fill="${C.b}"/>
+    <line x1="80" y1="40" x2="60" y2="96" stroke="${C.soft}" stroke-width="2"/><line x1="80" y1="40" x2="100" y2="96" stroke="${C.soft}" stroke-width="2"/>
+    <line x1="320" y1="40" x2="300" y2="96" stroke="${C.soft}" stroke-width="2"/><line x1="320" y1="40" x2="340" y2="96" stroke="${C.soft}" stroke-width="2"/>
+    <path d="M20 96 h120 a60 22 0 0 1 -120 0 z" fill="#dce8fb" stroke="${C.ink}" stroke-width="2"/>
+    <path d="M260 96 h120 a60 22 0 0 1 -120 0 z" fill="#fdebd8" stroke="${C.ink}" stroke-width="2"/>
+    <text x="80" y="88" text-anchor="middle" font-size="20" font-weight="700" fill="${C.ink}" font-family="Georgia, serif">${esc(left)}</text>
+    <text x="320" y="88" text-anchor="middle" font-size="20" font-weight="700" fill="${C.ink}" font-family="Georgia, serif">${esc(right)}</text>`;
+  return `<svg class="vis" viewBox="0 0 400 170" style="max-width:400px">${s}</svg>`;
+}
+
+// Counting slots: [{label, count}] -> boxes with the number of choices underneath
+export function slots(list) {
+  const w = 70, gap = 16;
+  let s = '';
+  list.forEach((sl, i) => {
+    const x = 8 + i * (w + gap);
+    s += `<rect x="${x}" y="8" width="${w}" height="56" rx="6" fill="#fff" stroke="${C.ink}" stroke-width="2"/>`;
+    s += `<text x="${x + w / 2}" y="44" text-anchor="middle" font-size="22" font-weight="700" fill="${C.b}">${esc(sl.count)}</text>`;
+    s += `<text x="${x + w / 2}" y="84" text-anchor="middle" font-size="13" fill="${C.soft}">${esc(sl.label)}</text>`;
+    if (i < list.length - 1) s += `<text x="${x + w + gap / 2}" y="44" text-anchor="middle" font-size="18" fill="${C.soft}">×</text>`;
+  });
+  return `<svg class="vis" viewBox="0 0 ${16 + list.length * (w + gap)} 92" style="max-width:${16 + list.length * (w + gap)}px">${s}</svg>`;
+}
+
+// 6x6 dice table, optionally highlighting cells whose sum is `sum`
+export function diceTable(sum = null) {
+  let s = '<table class="dice"><tr><th></th>' + [1, 2, 3, 4, 5, 6].map((b) => `<th>${b}</th>`).join('') + '</tr>';
+  for (let a = 1; a <= 6; a++) {
+    s += `<tr><th>${a}</th>` + [1, 2, 3, 4, 5, 6].map((b) => `<td class="${sum !== null && a + b === sum ? 'hit' : ''}">${a + b}</td>`).join('') + '</tr>';
+  }
+  return `<div class="vis">${s}</table></div>`;
+}
+
+export function rightTriangle(a, b, c) {
+  const s = `<path d="M40 150 L40 30 L250 150 Z" fill="#dce8fb" stroke="${C.ink}" stroke-width="2.5" stroke-linejoin="round"/>
+    <path d="M40 132 h18 v18" fill="none" stroke="${C.ink}" stroke-width="2"/>
+    <text x="24" y="96" text-anchor="end" font-size="20" font-weight="700" fill="${C.ink}">${esc(a)}</text>
+    <text x="145" y="176" text-anchor="middle" font-size="20" font-weight="700" fill="${C.ink}">${esc(b)}</text>
+    <text x="158" y="80" font-size="20" font-weight="700" fill="${C.b}">${esc(c)}</text>`;
+  return `<svg class="vis" viewBox="0 0 280 186" style="max-width:280px">${s}</svg>`;
+}
+
+export function rhombus(d1, d2) {
+  const s = `<path d="M150 10 L270 95 L150 180 L30 95 Z" fill="#e3f1ea" stroke="${C.ink}" stroke-width="2.5"/>
+    <line x1="30" y1="95" x2="270" y2="95" stroke="${C.b}" stroke-width="2" stroke-dasharray="6 5"/>
+    <line x1="150" y1="10" x2="150" y2="180" stroke="${C.a}" stroke-width="2" stroke-dasharray="6 5"/>
+    <text x="210" y="88" text-anchor="middle" font-size="18" font-weight="700" fill="${C.b}">${esc(d1)}</text>
+    <text x="160" y="140" font-size="18" font-weight="700" fill="${C.a}">${esc(d2)}</text>`;
+  return `<svg class="vis" viewBox="0 0 300 190" style="max-width:300px">${s}</svg>`;
+}
+
+export function cylinder(r, h) {
+  const s = `<ellipse cx="110" cy="40" rx="70" ry="18" fill="#dce8fb" stroke="${C.ink}" stroke-width="2.5"/>
+    <path d="M40 40 V150 A70 18 0 0 0 180 150 V40" fill="#dce8fb" stroke="${C.ink}" stroke-width="2.5"/>
+    <path d="M40 150 A70 18 0 0 1 180 150" fill="none" stroke="${C.ink}" stroke-width="1.5" stroke-dasharray="5 5"/>
+    <line x1="110" y1="40" x2="180" y2="40" stroke="${C.b}" stroke-width="2.5"/>
+    <text x="145" y="32" text-anchor="middle" font-size="17" font-weight="700" fill="${C.b}">r = ${esc(r)}</text>
+    <text x="194" y="100" font-size="17" font-weight="700" fill="${C.ink}">h = ${esc(h)}</text>`;
+  return `<svg class="vis" viewBox="0 0 260 180" style="max-width:260px">${s}</svg>`;
+}
+
+// Two-by-two area model for (a + b)(c + d): rows/cols are labels, cells[r][c] the products.
+export function areaGrid(rows, cols, cells) {
+  const w = [140, 80], h = [80, 50], left = 50, top = 30;
+  let s = '';
+  let y = top;
+  rows.forEach((rl, i) => {
+    let x = left;
+    s += `<text x="${left - 12}" y="${y + h[i] / 2 + 7}" text-anchor="end" font-size="18" font-weight="700" fill="${C.ink}">${esc(rl)}</text>`;
+    cols.forEach((cl, j) => {
+      if (i === 0) s += `<text x="${x + w[j] / 2}" y="${top - 8}" text-anchor="middle" font-size="18" font-weight="700" fill="${C.ink}">${esc(cl)}</text>`;
+      const fill = i === j ? (i ? '#fdebd8' : '#dce8fb') : '#e3f1ea';
+      s += `<rect x="${x}" y="${y}" width="${w[j]}" height="${h[i]}" fill="${fill}" stroke="${C.ink}" stroke-width="2"/>`;
+      s += `<text x="${x + w[j] / 2}" y="${y + h[i] / 2 + 7}" text-anchor="middle" font-size="18" font-weight="700" fill="${C.ink}">${esc(cells[i][j])}</text>`;
+      x += w[j];
+    });
+    y += h[i];
+  });
+  return `<svg class="vis" viewBox="0 0 ${left + 240} ${top + 144}" style="max-width:${left + 240}px">${s}</svg>`;
+}
