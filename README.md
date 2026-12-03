@@ -2,7 +2,7 @@
 
 A mastery-based practice site for AMC 8 basics. Thirteen planets: negative numbers, notation, substitution, combining expressions, function machines and made-up operations, fractions, equations and word problems, exponents, percent/ratio/rates, number theory, counting and probability, geometry, and factor tricks (SFFT).
 
-- **Student** (`index.html`): sign in, then work a 20-problem session. Each new skill opens with a guided lesson first: the big idea with an animated picture, the method, two worked examples revealed one step at a time, a practice checkpoint after each example, and the most common trap. Checkpoints are practice only, so they don't count toward mastery and aren't saved. Tapping a skill on the map opens its lesson again. A skill counts as mastered after 4 correct answers in a row, each on the first try with no hints. Mastered skills come back for review after 1, 3 and 7 days. He can't skip a problem: hints appear after 2 wrong tries. After all 3 hints and one more miss he can open a step-by-step solution, and then must solve a fresh problem of the same kind on his own. When Thomas opens more than one planet, sessions rotate between them in blocks of 5 problems.
+- **Student** (`index.html`): sign in, then work a 20-problem session. Each new skill opens with a guided lesson first: the big idea with an animated picture, why the method works and its key words, the method and how to check an answer, a worked example for each kind of problem in the skill (2 or 3, revealed one step at a time, each with a common wrong answer and why it's wrong), a practice checkpoint after each example, the most common traps, and a one-page summary. Checkpoints are practice only, so they don't count toward mastery and aren't saved. Tapping a skill on the map opens its lesson again. A skill counts as mastered after 4 correct answers in a row, each on the first try with no hints. Mastered skills come back for review after 1, 3 and 7 days. He can't skip a problem: hints appear after 2 wrong tries. After all 3 hints and one more miss he can open a step-by-step solution, and then must solve a fresh problem of the same kind on his own. When Thomas opens more than one planet, sessions rotate between them in blocks of 5 problems.
 - **Tutor** (`tutor.html`): this week's numbers, live status, skill map (open or lock planets, mark a skill mastered, reset it), sessions, a mistake log with "Replay" links, a backup download and a privacy note.
 - **Weekly report** (`report.html`): a two-page Letter report built from the database. Add a note, then click **Download PDF**.
 
@@ -53,7 +53,7 @@ Skills live in `js/skills/*.js`, kept separate from the UI. Each template has:
 - 3 hints that never give the answer
 - worked-solution lines
 
-Each skill also needs a lesson in `js/lessons.js`: the big idea, 2 or more method steps, the common trap, and optionally a picture (helpers are in `js/visuals.js`). The worked examples and checkpoints come from the skill's own templates.
+Each skill also needs a lesson in `js/lessons.js`: the big idea, why it works, 2 or more method steps, how to check an answer, the common trap, and optionally key words and a picture (helpers are in `js/visuals.js`). The worked examples and checkpoints come from the skill's own templates.
 
 Add a module to `MODULES` in `js/skills/index.js`, then run:
 

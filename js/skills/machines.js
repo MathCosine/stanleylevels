@@ -38,7 +38,7 @@ const M3a = {
           steps: [num(ans, [W(swapped, 'machine_order', 'Do the steps in the order the machine shows them, left to right.')])],
           hints: [
             H(`Start with ${x}. Do the first box only.`),
-            H(`After the first box you have ${addFirst ? applyB(x) : x * a}.`),
+            H(`After the first box you have ${m(addFirst ? applyB(x) : x * a)}.`),
             H('Now do the second box to that number.'),
           ],
           solution: [`${x} → ${addFirst ? `${x} ${opB} = ${m(applyB(x))}` : `${x} × ${a} = ${x * a}`}`, `→ ${addFirst ? `${m(applyB(x))} × ${a} = ${m(ans)}` : `${x * a} ${opB} = ${m(ans)}`}`],
@@ -170,10 +170,10 @@ const M3c = {
           steps: [num(x, [W(rec.f(out, y), 'machine_backwards', 'Here x is the unknown first number. Write the equation, then solve it.')])],
           hints: [
             H(`x is a, and b = ${y}. Put them into the recipe.`),
-            H(`That gives ${k}x ${sign} ${y} = ${out}.`),
+            H(`That gives ${k}x ${sign} ${y} = ${m(out)}.`),
             H(`Undo ${sign} ${y} first, then divide by ${k}.`),
           ],
-          solution: [`${k}x ${sign} ${y} = ${out}`, `${k}x = ${sign === '+' ? out - y : out + y}`, `x = ${x}`],
+          solution: [`${k}x ${sign} ${y} = ${m(out)}`, `${k}x = ${m(sign === '+' ? out - y : out + y)}`, `x = ${m(x)}`],
         };
       },
     },

@@ -503,7 +503,7 @@ const M2g = {
             num(vb, [], { label: `Put x = ${t} into ${ex(B)}` }),
             choice(['Equal', 'Not equal'], same ? 'Equal' : 'Not equal', [
               same ? W('Not equal', 'equiv_wrong', 'The test matched, and the algebra agrees: they are equal.')
-                : W('Equal', 'equiv_wrong', `The test gave ${va} and ${vb}. Different answers means NOT equal.`),
+                : W('Equal', 'equiv_wrong', `The test gave ${m(va)} and ${m(vb)}. Different answers mean they are not equal.`),
             ], { label: 'So are they equal?', successMsg: same ? `Yes. ${ex(fam.A)} = ${ex(fam.good)}.` : `Right. ${ex(fam.A)} is really ${ex(fam.good)}.` }),
           ],
           hints: [
@@ -511,7 +511,7 @@ const M2g = {
             H('Do brackets first, then × , then + and −.'),
             H('If one test gives different answers, they are not equal.'),
           ],
-          solution: [`${ex(fam.A)} at x = ${t}: ${va}`, `${ex(B)} at x = ${t}: ${vb}`, same ? 'Same, and the algebra agrees: equal.' : 'Different → not equal.'],
+          solution: [`${ex(fam.A)} at x = ${t}: ${m(va)}`, `${ex(B)} at x = ${t}: ${m(vb)}`, same ? 'Same, and the algebra agrees: equal.' : 'Different → not equal.'],
         };
       },
     },

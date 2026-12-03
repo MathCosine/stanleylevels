@@ -171,15 +171,15 @@ const M1d = {
           prompt: `Fill in the table for ${ex(rule)}.`,
           visual: valueTable('y', xs, xs.map(() => '?')),
           steps: xs.map((x, i) => num(ys[i], [
-            W(a + x + b, 'notation_add', `${a}x means ${a} × x.`),
-            ...(x < 0 ? [W(-a * x + b, 'neg_sub_sign', `x is negative here: ${a} × ${p(x)} = ${m(a * x)}.`)] : []),
+            W(a + x + b, 'notation_add', `${m(a)}x means ${m(a)} × x.`),
+            ...(x < 0 ? [W(-a * x + b, 'neg_sub_sign', `x is negative here: ${m(a)} × ${p(x)} = ${m(a * x)}.`)] : []),
           ], { label: `x = ${m(x)} → y = ?` })),
           hints: [
             H('Do one column at a time. Put the x number into the rule.'),
             H('Use brackets for negative numbers: 2 × (−1).'),
             H('Multiply first, then add.'),
           ],
-          solution: xs.map((x, i) => `x = ${m(x)}: ${a} × ${p(x)} ${b < 0 ? '−' : '+'} ${Math.abs(b)} = ${m(ys[i])}`),
+          solution: xs.map((x, i) => `x = ${m(x)}: ${m(a)} × ${p(x)} ${b < 0 ? '−' : '+'} ${Math.abs(b)} = ${m(ys[i])}`),
         };
       },
     },

@@ -1,5 +1,6 @@
-// Guided lesson for one skill: big idea → method → worked example → checkpoint →
-// watch out → second worked example → second checkpoint → ready.
+// Guided lesson for one skill: big idea → why it works → method → worked example →
+// checkpoint → watch out → one more worked example and checkpoint for each other kind of
+// problem (up to 3 in all) → summary.
 // Checkpoints use the real answer checker and mistake messages but are not scored.
 // The first time through, nothing can be skipped. Reopened later (review), he can move freely.
 import { generate } from './skills/index.js';
@@ -13,7 +14,7 @@ import { build } from './anim.js';
 
 export let current = null; // the lesson on screen (read by the automated test)
 
-const STAGE_NAMES = { idea: 'Big idea', method: 'How to', example: 'Example', check: 'Checkpoint', trap: 'Watch out', ready: 'Ready' };
+const STAGE_NAMES = { idea: 'Big idea', why: 'Why it works', method: 'How to', example: 'Example', check: 'Checkpoint', trap: 'Watch out', ready: 'Summary' };
 
 function newCheckpoint(skill, templateId) {
   return { pr: generate(skill.id, templateId, randomSeed()), stepIdx: 0, tries: 0, hints: 0, doneSteps: [], input: '', solved: false, showSol: false, fb: null, misses: 0 };
@@ -26,7 +27,10 @@ function wrongShown(step, v) {
 export function runLesson({ root, skill, review = false, onDone, onClose }) {
   const L = LESSONS[skill.id] || { idea: '', steps: [], trap: '' };
   const tpls = skill.templates;
-  const t1 = tpls[0], t2 = tpls[1] || tpls[0];
+  // One worked example and checkpoint per kind of problem: up to 3, spread across the
+  // skill's templates, and always at least 2.
+  const k = Math.min(3, tpls.length);
+  const picks = k === 1 ? [tpls[0], tpls[0]] : Array.from({ length: k }, (_, i) => tpls[Math.round((i * (tpls.length - 1)) / (k - 1))]);
   // Pick worked examples that show the whole method: the seed (from a fixed list, so
   // the lesson is the same every time) with the most solution lines and real numbers in
   // it, so the example is never a bare case like x + x.
@@ -34,7 +38,7 @@ export function runLesson({ root, skill, review = false, onDone, onClose }) {
     let best = null, score = -1;
     for (let seed = 1; seed <= 40; seed++) {
       const pr = generate(skill.id, tid, seed);
-      if (avoid && pr.prompt === avoid.prompt) continue;
+      if (avoid.some((a) => a.prompt === pr.prompt)) continue;
       const text = pr.prompt.replace(/<sup>.*?<\/sup>/g, '').replace(/<[^>]+>/g, '');
       const nums = (text.match(/\d+/g) || []).filter((d) => d !== '1').length;
       const wrongs = pr.steps.reduce((a, x) => a + x.wrongs.length, 0);
@@ -43,24 +47,30 @@ export function runLesson({ root, skill, review = false, onDone, onClose }) {
     }
     return best;
   };
-  const ex1 = richest(t1.id);
-  const ex2 = richest(t2.id, ex1);
-  const stages = [
-    { kind: 'idea' }, { kind: 'method' },
-    { kind: 'example', pr: ex1, n: 1, shown: 1 }, { kind: 'check', tpl: t1.id, n: 1 },
-    { kind: 'trap' },
-    { kind: 'example', pr: ex2, n: 2, shown: 1 }, { kind: 'check', tpl: t2.id, n: 2 },
-    { kind: 'ready' },
-  ];
+  const examples = [];
+  for (const t of picks) examples.push(richest(t.id, examples));
+  const stages = [{ kind: 'idea' }, { kind: 'why' }, { kind: 'method' }];
+  examples.forEach((pr, i) => {
+    stages.push({ kind: 'example', pr, n: i + 1, shown: 1 }, { kind: 'check', tpl: picks[i].id, n: i + 1 });
+    if (i === 0) stages.push({ kind: 'trap' });
+  });
+  stages.push({ kind: 'ready' });
+
+  // The wrong answers each worked example points out ("Why not …?"): the first known
+  // wrong answer of each step, at most 2.
+  const whyNot = (pr) => pr.steps.filter((x) => x.wrongs[0]).slice(0, 2).map((x) => ({ step: x, v: x.wrongs[0].v, msg: x.wrongs[0].msg, code: x.wrongs[0].code }));
   const st = { i: 0, freshCard: true };
   const touch = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
 
-  // Common mistakes, taken from the real wrong answers the checker knows about.
+  // Common mistakes, taken from the real wrong answers the checker knows about. The ones
+  // the first worked example already showed are left out.
   const traps = [];
-  for (const pr of [ex1, ex2, generate(skill.id, t1.id, 41), generate(skill.id, t2.id, 47)]) {
+  const shownCodes = new Set(whyNot(examples[0]).map((w) => w.code));
+  const pool = [...examples, ...picks.map((t, i) => generate(skill.id, t.id, 41 + 6 * i))];
+  for (const pr of pool) {
     for (const step of pr.steps) {
       for (const w of step.wrongs) {
-        if (traps.length < 3 && !traps.some((t) => t.code === w.code)) traps.push({ code: w.code, v: w.v, msg: w.msg, step, prompt: pr.prompt, label: step.label });
+        if (traps.length < 3 && !shownCodes.has(w.code) && !traps.some((t) => t.code === w.code)) traps.push({ code: w.code, v: w.v, msg: w.msg, step, prompt: pr.prompt, label: step.label });
       }
     }
   }
@@ -86,16 +96,24 @@ export function runLesson({ root, skill, review = false, onDone, onClose }) {
 
   function exampleHtml(s) {
     const pr = s.pr;
-    const lines = pr.solution.map((l, i) => `<li class="${i < s.shown ? 'on' : ''}${i === pr.solution.length - 1 ? ' last' : ''}"><span class="num">${i + 1}</span><span>${l}</span></li>`).join('');
+    // When each solution line answers one step, show the step's question above its line:
+    // it is the question to ask yourself at that point.
+    const asks = pr.steps.length > 1 && pr.steps.length === pr.solution.length && pr.steps.every((x) => x.label);
+    const lines = pr.solution.map((l, i) => `<li class="${i < s.shown ? 'on' : ''}${i === pr.solution.length - 1 ? ' last' : ''}"><span class="num">${i + 1}</span><span>${asks ? `<span class="ask">${pr.steps[i].label}</span>` : ''}<span class="ln">${l}</span></span></li>`).join('');
     const more = s.shown < pr.solution.length;
-    return `<h2>Worked example ${s.n}</h2>
+    const nots = whyNot(pr).map((w) => `<div class="whynot">${w.step.label && pr.steps.length > 1 ? `<span class="ask">${w.step.label}</span>` : ''}<div class="trap-w"><span class="x">✗</span> ${wrongShown(w.step, w.v)}</div><p>${esc(w.msg)}</p></div>`).join('');
+    const nextKind = stages.slice(st.i + 1).find((x) => x.kind === 'check');
+    return `<h2>Worked example ${s.n} <span class="of">of ${examples.length}</span></h2>
       <div class="wx">
         <div class="wx-q"><span class="lbl">Problem</span><div class="q">${pr.prompt}</div>${pr.visual || ''}</div>
         <div class="wx-think"><span class="lbl">Think first</span><p>${pr.hints[0].text}</p>${pr.hints[0].visual || ''}</div>
         <div class="wx-work"><span class="lbl">Work it out</span><ol class="wx-lines">${lines}</ol>
-          ${more ? '<button class="btn primary" data-act="reveal">Next step</button>' : '<p class="wx-done">That’s the answer. Read it through once more, then carry on.</p>'}
+          ${more ? `<button class="btn primary" data-act="reveal">Next step <span class="muted-in">(${s.shown} of ${pr.solution.length})</span></button>` : ''}
         </div>
-      </div>`;
+        ${!more && nots ? `<div class="wx-not"><span class="lbl">Why not this?</span>${nots}</div>` : ''}
+        ${!more && L.check ? `<div class="wx-check"><span class="lbl">Check it</span><p>${esc(L.check)}</p></div>` : ''}
+      </div>
+      ${!more && nextKind ? '<p class="wx-done">Read it through once more. Next, you try one like it.</p>' : ''}`;
   }
 
   function checkHtml(s) {
@@ -150,6 +168,10 @@ export function runLesson({ root, skill, review = false, onDone, onClose }) {
       ${cards ? `<h3 class="eyebrow">Mistakes we see a lot</h3><div class="traps">${cards}</div>` : ''}`;
   }
 
+  function wordsHtml() {
+    return `<div class="words"><span class="lbl">Key words</span><dl>${L.words.map(([w, d]) => `<div><dt>${esc(w)}</dt><dd>${esc(d)}</dd></div>`).join('')}</dl></div>`;
+  }
+
   function stageHtml() {
     const s = stage();
     if (s.kind === 'idea') {
@@ -158,21 +180,37 @@ export function runLesson({ root, skill, review = false, onDone, onClose }) {
         ${L.visual || skill.lesson.visual ? `<div class="stage-vis">${(L.visual || skill.lesson.visual)()}<button class="replay" data-act="replay" aria-label="Play the picture again">Play again</button></div>` : ''}
         <div class="short"><span class="lbl">In short</span><ul>${skill.lesson.lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ul></div>`;
     }
+    if (s.kind === 'why') {
+      return `<h2>Why it works</h2>
+        <p class="lz-idea">${esc(L.why || '')}</p>
+        ${L.words ? wordsHtml() : ''}`;
+    }
     if (s.kind === 'method') {
       return `<h2>How to do it</h2>
-        <ol class="method">${L.steps.map((x, i) => `<li style="--i:${i}"><span class="num">${i + 1}</span><span>${esc(x)}</span></li>`).join('')}</ol>`;
+        <ol class="method">${L.steps.map((x, i) => `<li style="--i:${i}"><span class="num">${i + 1}</span><span>${esc(x)}</span></li>`).join('')}</ol>
+        ${L.check ? `<div class="check-box"><span class="lbl">Then check it</span><p>${esc(L.check)}</p></div>` : ''}`;
     }
     if (s.kind === 'example') return exampleHtml(s);
     if (s.kind === 'check') return checkHtml(s);
     if (s.kind === 'trap') return trapHtml();
-    return `<h2>Ready to practise</h2>
-      <div class="short"><span class="lbl">Remember</span><ul>${skill.lesson.lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ul></div>
+    return `<h2>Lesson summary</h2>
+      <div class="sum">
+        <div class="sum-box"><span class="lbl">Remember</span><ul>${skill.lesson.lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ul></div>
+        <div class="sum-box"><span class="lbl">Steps</span><ol>${L.steps.map((x) => `<li>${esc(x)}</li>`).join('')}</ol></div>
+        <div class="sum-box warn"><span class="lbl">Watch out</span><p>${esc(L.trap)}</p></div>
+        ${L.check ? `<div class="sum-box"><span class="lbl">Check</span><p>${esc(L.check)}</p></div>` : ''}
+        ${L.words ? `<div class="sum-box wide">${wordsHtml()}</div>` : ''}
+      </div>
       <p class="lz-ready">${review ? 'You can open this lesson again from the map at any time.' : 'Now the real practice. Get <b>4 in a row</b>, right the first time with no hints, and this skill is mastered.'}</p>`;
   }
 
   function render() {
     const s = stage();
-    const bar = stages.map((x, i) => `<span class="seg${i < st.i ? ' done' : ''}${i === st.i ? ' cur' : ''}" title="${STAGE_NAMES[x.kind]}"></span>`).join('');
+    // Reopened from the map, the bar is a set of buttons: tap any part to jump to it.
+    const bar = stages.map((x, i) => {
+      const cls = `seg${i < st.i ? ' done' : ''}${i === st.i ? ' cur' : ''}`;
+      return review ? `<button class="${cls}" data-act="jump" data-i="${i}" aria-label="Go to ${STAGE_NAMES[x.kind]}"></button>` : `<span class="${cls}" title="${STAGE_NAMES[x.kind]}"></span>`;
+    }).join('');
     const last = st.i === stages.length - 1;
     const goLabel = last ? (review ? 'Close' : 'Start practising') : s.kind === 'check' && !canGoOn() ? 'Solve it to go on' : 'Continue';
     root.innerHTML = `<div class="lz">
@@ -180,7 +218,7 @@ export function runLesson({ root, skill, review = false, onDone, onClose }) {
         <div class="lz-head"><span class="tag">${review ? 'Lesson' : 'New skill'}</span><h1>${esc(skill.title)}</h1></div>
         ${review ? '<button class="btn ghost lz-close" data-act="close">Close</button>' : ''}
       </div>
-      <div class="lz-bar" aria-label="Step ${st.i + 1} of ${stages.length}">${bar}</div>
+      <div class="lz-bar${review ? ' jump' : ''}" style="grid-template-columns: repeat(${stages.length}, 1fr)" aria-label="Step ${st.i + 1} of ${stages.length}">${bar}</div>
       <div class="lz-stage-name">${STAGE_NAMES[s.kind]} <span class="muted">· step ${st.i + 1} of ${stages.length}</span></div>
       <div class="card lz-card${st.freshCard ? ' enter' : ''}">${stageHtml()}</div>
       <div class="lz-nav">
@@ -243,6 +281,7 @@ export function runLesson({ root, skill, review = false, onDone, onClose }) {
           return go(1);
         }
         if (act === 'back') return go(-1);
+        if (act === 'jump') return go(Number(b.dataset.i) - st.i);
         if (act === 'close') { current = null; return onClose && onClose(); }
         if (act === 'replay') return build(b.closest('.stage-vis'));
         if (act === 'reveal') { s.shown = Math.min(s.pr.solution.length, s.shown + 1); render(); const li = root.querySelectorAll('.wx-lines li.on'); li[li.length - 1]?.classList.add('just'); return; }

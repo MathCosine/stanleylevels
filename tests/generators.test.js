@@ -18,7 +18,8 @@ for (const mod of MODULES) {
   for (const skill of mod.skills) {
     if (!skill.lesson || !skill.lesson.lines?.length) fail(`${skill.id}: no lesson`);
     const L = LESSONS[skill.id];
-    if (!L || !L.idea || !L.trap || !Array.isArray(L.steps) || L.steps.length < 2) fail(`${skill.id}: guided lesson needs idea, 2+ steps and a trap (js/lessons.js)`);
+    if (!L || !L.idea || !L.why || !L.check || !L.trap || !Array.isArray(L.steps) || L.steps.length < 2) fail(`${skill.id}: guided lesson needs idea, why, check, 2+ steps and a trap (js/lessons.js)`);
+    if (L && L.words && !L.words.every((w) => Array.isArray(w) && w.length === 2 && w[0] && w[1])) fail(`${skill.id}: each key word needs a word and a meaning`);
     checks++;
     for (const t of skill.templates) {
       let wrongTotal = 0;
@@ -32,6 +33,10 @@ for (const mod of MODULES) {
         if (!Array.isArray(pr.hints) || pr.hints.length !== 3) fail(`${where}: needs 3 hints`);
         if (!Array.isArray(pr.solution) || !pr.solution.length) fail(`${where}: no solution`);
         if (/undefined|NaN/.test(pr.prompt + JSON.stringify(pr.steps) + pr.hints.map((h) => h.text).join() + pr.solution.join())) fail(`${where}: undefined/NaN in text: ${pr.prompt}`);
+        // Shown text writes negative numbers with a real minus sign (−), not a hyphen.
+        const shown = [pr.prompt, ...pr.solution, ...pr.hints.map((h) => h.text), ...pr.steps.flatMap((x) => [x.label || '', x.successMsg || '', ...x.wrongs.map((w) => w.msg)])];
+        const hy = shown.map((x) => String(x).replace(/<[^>]+>/g, '')).find((x) => /(^|[\s(×÷=:+])-\d/.test(x));
+        if (hy) fail(`${where}: hyphen used as a minus sign: ${hy}`);
         for (const step of pr.steps) {
           checks++;
           const ansText = step.kind === 'expr' ? polyToStr(polyOf(step.answer)) : String(step.answer);
