@@ -1,0 +1,443 @@
+import * as db from './db.js';
+import { MODULES, SKILLS, generate } from './skills/index.js';
+import { checkStep } from './engine/check.js';
+import { applyResult, blankProgress, unlockedSkills, pickSkill, pickTemplate, needed, isDue, SESSION_TARGET } from './engine/mastery.js';
+import { makeRng, randomSeed } from './engine/rng.js';
+import { ex, esc, htmlToText } from './fmt.js';
+import { ActiveTimer } from './timer.js';
+import { dayStreak, weekStart, minutes } from './stats.js';
+import { planet, star, lock, mark, PLANET_COLORS } from './icons.js';
+
+const $app = document.getElementById('app');
+const timer = new ActiveTimer();
+const rng = makeRng(randomSeed());
+const touch = matchMedia('(pointer: coarse)').matches;
+
+const S = {
+  profile: null, progress: {}, access: {}, xp: 0,
+  session: null, problem: null, lastTemplate: null,
+  lessonSeen: new Set(), sessionEvents: [], sessionXp: 0, sessionClean: 0,
+  weekMinutes: 0, streakDays: 0,
+};
+
+// ---------- helpers ----------
+const h = (strings, ...vals) => strings.reduce((a, s, i) => a + s + (i < vals.length ? vals[i] : ''), '');
+function banner() {
+  if (db.mode === 'demo') return '<div class="banner">Preview mode: progress is saved only on this device. Set up Supabase (see README) to save it online.</div>';
+  return '';
+}
+function stars(n, of) {
+  let s = '<span class="dots" aria-label="streak">';
+  for (let i = 0; i < of; i++) s += `<span class="dot${i < n ? ' on' : ''}"></span>`;
+  return s + '</span>';
+}
+const statusOf = (id) => S.progress[id]?.status || 'not_started';
+
+// ---------- login ----------
+function renderLogin(msg = '') {
+  $app.innerHTML = h`${banner()}
+  <div class="login">
+    <div class="login-card">
+      ${mark(48)}
+      <h1>Stanley Levels</h1>
+      <p class="muted">Sign in to practise.</p>
+      <form id="login">
+        <label>Username<input name="u" autocomplete="username" autocapitalize="off" spellcheck="false" required></label>
+        <label>Password<input name="p" type="password" autocomplete="current-password" required></label>
+        <button class="btn big primary" type="submit">Sign in</button>
+        <p class="err">${esc(msg)}</p>
+      </form>
+      ${db.mode === 'demo' ? '<p class="muted small">Preview logins: stanley / 123456 (student), thomas / 123456 (tutor)</p>' : ''}
+    </div>
+  </div>`;
+  document.getElementById('login').onsubmit = async (e) => {
+    e.preventDefault();
+    const f = e.target;
+    f.querySelector('button').disabled = true;
+    try {
+      const prof = await db.signIn(f.u.value, f.p.value);
+      await afterLogin(prof);
+    } catch (err) {
+      renderLogin(err.message || 'Could not sign in.');
+    }
+  };
+}
+
+async function afterLogin(prof) {
+  S.profile = prof;
+  if (prof.role === 'tutor') { location.href = 'tutor.html'; return; }
+  const data = await db.loadStudent(prof.id);
+  S.progress = data.progress; S.xp = data.xp; S.access = data.access;
+  try {
+    const since = new Date(Date.now() - 60 * 86400000).toISOString();
+    const sessions = await db.listSessions(prof.id, since, new Date(Date.now() + 86400000).toISOString());
+    S.streakDays = dayStreak(sessions);
+    S.weekMinutes = minutes(sessions.filter((s) => new Date(s.started_at) >= weekStart()));
+  } catch (e) { console.warn(e); }
+  renderMap();
+}
+
+// ---------- mission map ----------
+function renderMap() {
+  timer.stop();
+  const unlocked = unlockedSkills(MODULES, S.progress, S.access);
+  const now = new Date();
+  const resume = loadResumable();
+  const planets = MODULES.map((mod) => {
+    const mastered = mod.skills.filter((s) => statusOf(s.id) === 'mastered').length;
+    const items = mod.skills.map((s) => {
+      const st = statusOf(s.id);
+      const pr = S.progress[s.id];
+      let badge;
+      if (st === 'mastered') badge = isDue(pr, now) ? '<span class="tag-s due">review due</span>' : star(18);
+      else if (st === 'review') badge = '<span class="tag-s due">practise again</span>';
+      else if (!unlocked.has(s.id)) badge = lock();
+      else if (st === 'in_progress') badge = stars(pr.streak || 0, needed(pr));
+      else badge = '<span class="tag-s new">next up</span>';
+      return `<li class="${unlocked.has(s.id) || st === 'mastered' ? '' : 'locked'}"><span>${esc(s.title)}</span>${badge}</li>`;
+    }).join('');
+    return `<section class="planet"><div class="planet-head">${planet(PLANET_COLORS[mod.id] || '#3a66c4')}<div><h2>${esc(mod.title)}</h2><div class="muted">${esc(mod.subtitle)} · ${mastered} of ${mod.skills.length} mastered</div></div></div><ul class="skills">${items}</ul></section>`;
+  }).join('');
+  const nothing = !pickSkill({ modules: MODULES, progress: S.progress, access: S.access, index: 0, rng });
+  $app.innerHTML = h`${banner()}
+  <header class="topbar"><div class="topbar-in">
+    <div class="brand">${mark(30)} Stanley Levels</div>
+    <div class="stats-row">
+      <span><b>${S.xp}</b> XP</span>
+      <span><b>${S.streakDays}</b>-day streak</span>
+      <span><b>${S.weekMinutes}</b> of 120 min this week</span>
+      <button class="link" id="out">Sign out</button>
+    </div>
+  </div></header>
+  <main class="map">
+    <div class="launch">
+      <div><h1>Hi ${esc(S.profile.first_name)}</h1>
+      <p>${nothing ? 'Everything open is done. Thomas will open the next planet.' : resume ? `You are ${resume.problems_done} problems into today's session.` : `Today's session: ${SESSION_TARGET} problems.`}</p></div>
+      ${nothing ? '' : `<button class="btn huge primary" id="go">${resume ? 'Continue' : 'Start session'}</button>`}
+    </div>
+    ${planets}
+  </main>`;
+  document.getElementById('out').onclick = async () => { await db.signOut(); renderLogin(); };
+  const go = document.getElementById('go');
+  if (go) go.onclick = startSession;
+}
+
+// ---------- sessions ----------
+const resumeKey = () => `sl_session_${S.profile.id}`;
+function loadResumable() {
+  try {
+    const s = JSON.parse(localStorage.getItem(resumeKey()));
+    if (s && !s.ended_at && s.problems_done < s.target && new Date(s.started_at).toDateString() === new Date().toDateString()) return s;
+  } catch {}
+  return null;
+}
+function persistSession() {
+  S.session.active_seconds = timer.seconds;
+  S.session.last_active_at = new Date().toISOString();
+  localStorage.setItem(resumeKey(), JSON.stringify(S.session));
+  db.saveSession({ ...S.session });
+}
+setInterval(() => { if (S.session && timer.running) persistSession(); }, 30000);
+
+function startSession() {
+  const resume = loadResumable();
+  S.session = resume || { id: db.uuid(), student_id: S.profile.id, started_at: new Date().toISOString(), last_active_at: new Date().toISOString(), ended_at: null, active_seconds: 0, problems_done: 0, target: SESSION_TARGET };
+  S.sessionEvents = []; S.sessionXp = 0; S.sessionClean = 0;
+  timer.start(S.session.active_seconds || 0);
+  persistSession();
+  nextProblem();
+}
+
+function nextProblem() {
+  if (S.session.problems_done >= S.session.target) return endSession();
+  const pick = pickSkill({ modules: MODULES, progress: S.progress, access: S.access, index: S.session.problems_done, rng });
+  if (!pick) return endSession();
+  const skill = SKILLS[pick.skillId];
+  if (!pick.isReview && statusOf(skill.id) === 'not_started' && !S.lessonSeen.has(skill.id)) {
+    S.lessonSeen.add(skill.id);
+    return renderLesson(skill, () => launchProblem(skill, pick.isReview));
+  }
+  launchProblem(skill, pick.isReview);
+}
+
+function launchProblem(skill, isReview, fixed = null) {
+  const templateId = fixed ? fixed.templateId : pickTemplate(skill, S.lastTemplate, rng);
+  const seed = fixed ? fixed.seed : randomSeed();
+  S.lastTemplate = templateId;
+  const pr = generate(skill.id, templateId, seed);
+  S.problem = {
+    pr, skill, isReview, uid: db.uuid(), stepIdx: 0, triesThisStep: 0, hintsShown: 0,
+    clean: true, stepShownAt: Date.now(), done: false, doneSteps: [], replay: !!fixed?.replay, input: '',
+    question: htmlToText(pr.prompt),
+  };
+  renderProblem();
+}
+
+function endSession() {
+  timer.stop();
+  S.session.ended_at = new Date().toISOString();
+  persistSession();
+  localStorage.removeItem(resumeKey());
+  const mins = Math.round(timer.seconds / 60);
+  S.weekMinutes += Math.max(0, mins - Math.round((S.session._countedMin || 0)));
+  const mastered = S.sessionEvents.filter((e) => e.event === 'mastered');
+  const done = S.session.problems_done;
+  $app.innerHTML = h`${banner()}
+  <main class="center">
+    <div class="card summary">
+      ${star(56)}
+      <h1>Session done. Nice work.</h1>
+      <div class="sum-grid">
+        <div><b>${done}</b><span>problems solved</span></div>
+        <div><b>${done ? Math.round((100 * S.sessionClean) / Math.max(1, S.sessionEvents.length)) : 0}%</b><span>right first try</span></div>
+        <div><b>+${S.sessionXp}</b><span>XP</span></div>
+        <div><b>${mins}</b><span>active minutes</span></div>
+      </div>
+      ${mastered.length ? `<p class="good">Mastered today: ${mastered.map((e) => esc(SKILLS[e.skillId].title)).join(', ')}</p>` : ''}
+      <button class="btn big primary" id="back">Back to the map</button>
+    </div>
+  </main>`;
+  S.session = null;
+  document.getElementById('back').onclick = () => { S.streakDays = Math.max(S.streakDays, 1); renderMap(); };
+}
+
+// ---------- lesson ----------
+function renderLesson(skill, then) {
+  const t = skill.templates[0];
+  const example = generate(skill.id, t.id, 7);
+  $app.innerHTML = h`${banner()}
+  <main class="center">
+    <div class="card lesson">
+      <div class="tag">New skill</div>
+      <h1>${esc(skill.title)}</h1>
+      <ul class="lesson-lines">${skill.lesson.lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>
+      ${skill.lesson.visual ? skill.lesson.visual() : ''}
+      <div class="example">
+        <div class="tag soft">Worked example</div>
+        <div class="q">${example.prompt}</div>
+        ${example.visual || ''}
+        <ol>${example.solution.map((l) => `<li>${l}</li>`).join('')}</ol>
+      </div>
+      <button class="btn big primary" id="ok">Got it</button>
+    </div>
+  </main>`;
+  document.getElementById('ok').onclick = then;
+}
+
+// ---------- problem ----------
+function keypad(step) {
+  if (step.kind === 'choice') return '';
+  const keys = step.kind === 'number'
+    ? ['7', '8', '9', '4', '5', '6', '1', '2', '3', '−', '0', '⌫'].concat(step.allowFraction ? ['/', ' '] : [])
+    : ['7', '8', '9', '+', '4', '5', '6', '−', '1', '2', '3', '(', '0', ...(step.vars || ['x']), '²', ')', '⌫'];
+  return `<div class="keypad ${step.kind}">${keys.map((k) => `<button type="button" class="key${k === '⌫' ? ' back' : ''}" data-key="${esc(k)}">${k === ' ' ? 'space' : esc(k)}</button>`).join('')}</div>`;
+}
+
+function renderProblem() {
+  const P = S.problem;
+  const { pr, skill } = P;
+  const step = pr.steps[P.stepIdx];
+  const prog = S.progress[skill.id] || blankProgress(skill.id);
+  const n = S.session ? S.session.problems_done : 0;
+  const target = S.session ? S.session.target : 1;
+  const hints = pr.hints.slice(0, P.hintsShown).map((hh, i) => `<div class="hint"><b>Hint ${i + 1}</b> ${hh.text}${hh.visual || ''}</div>`).join('');
+  const doneSteps = P.doneSteps.map((d) => `<div class="done-step">✓ ${d.label ? d.label + ': ' : ''}<b>${d.shown}</b></div>`).join('');
+  let inputArea = '';
+  if (!P.done) {
+    if (step.kind === 'choice') {
+      inputArea = `<div class="choices">${step.choices.map((c) => `<button type="button" class="btn choice" data-choice="${esc(c)}">${step.math ? ex(c) : esc(c)}</button>`).join('')}</div>`;
+    } else {
+      inputArea = `<form id="ansform" class="answer-row" autocomplete="off">
+        <input id="ans" ${touch ? 'inputmode="none"' : ''} autocapitalize="off" autocorrect="off" spellcheck="false" value="${esc(P.input)}" placeholder="Your answer" aria-label="Your answer">
+        ${step.unit ? `<span class="unit">${esc(step.unit)}</span>` : ''}
+        <button class="btn big primary" type="submit">Check</button>
+      </form>
+      ${step.kind === 'expr' ? `<div class="preview">You wrote: <span id="pv">${P.input ? ex(P.input) : '…'}</span></div>` : ''}
+      ${keypad(step)}`;
+    }
+  }
+  $app.innerHTML = h`${banner()}
+  <header class="topbar"><div class="bar-in">
+    ${mark(28)}
+    ${P.replay ? '<span>Replay for the tutor. Nothing is saved.</span>' : `
+    <div class="track" title="${n} of ${target}"><div class="fill" style="width:${(100 * n) / target}%"></div></div>
+    <span><b>${n}</b> of ${target}</span><span><b>${S.xp}</b> XP</span>`}
+  </div></header>
+  <main class="play">
+    <div class="skill-line">
+      <span class="skill-name">${P.isReview ? '<span class="tag-s due">REVIEW</span> ' : ''}${esc(skill.title)}</span>
+      ${!P.isReview && !P.replay ? stars(prog.streak || 0, needed(prog)) : ''}
+    </div>
+    <div class="card problem">
+      <div class="q">${pr.prompt}</div>
+      ${pr.visual || ''}
+      ${doneSteps}
+      ${!P.done && step.label ? `<div class="step-label">${step.label}</div>` : ''}
+      ${inputArea}
+      <div id="fb" class="feedback"></div>
+      ${hints ? `<div class="hints">${hints}</div>` : ''}
+      <div id="example"></div>
+      <div class="tools">
+        ${!P.done ? `<button class="btn ghost" id="stuck" ${P.hintsShown >= 3 ? 'disabled' : ''}>I'm stuck, show a hint</button>` : ''}
+        <button class="btn ghost" id="lesson">See the lesson again</button>
+        ${P.replay ? '<button class="btn ghost" id="sol">Show solution</button>' : ''}
+      </div>
+      ${P.done ? `<div class="next-row">${P.doneMsg || ''}<button class="btn huge primary" id="next">${S.session && S.session.problems_done >= S.session.target ? 'Finish' : 'Next'}</button></div>` : ''}
+    </div>
+  </main>`;
+  wireProblem();
+}
+
+function setFeedback(kind, html) {
+  const fb = document.getElementById('fb');
+  fb.className = 'feedback ' + kind;
+  fb.innerHTML = html;
+}
+
+function wireProblem() {
+  const P = S.problem;
+  const step = P.pr.steps[P.stepIdx];
+  const inp = document.getElementById('ans');
+  const pv = document.getElementById('pv');
+  const syncPreview = () => { P.input = inp.value; if (pv) pv.innerHTML = inp.value ? ex(inp.value.replace(/²/g, '^2')) : '…'; };
+  if (inp) {
+    inp.addEventListener('input', syncPreview);
+    if (!touch) inp.focus();
+    document.getElementById('ansform').onsubmit = (e) => { e.preventDefault(); submit(inp.value); };
+    document.querySelectorAll('.key').forEach((b) => {
+      b.onclick = () => {
+        const k = b.dataset.key;
+        if (k === '⌫') inp.value = inp.value.slice(0, -1);
+        else inp.value += k;
+        syncPreview();
+      };
+    });
+  }
+  document.querySelectorAll('[data-choice]').forEach((b) => { b.onclick = () => submit(b.dataset.choice, b); });
+  const stuck = document.getElementById('stuck');
+  if (stuck) stuck.onclick = () => { if (P.hintsShown < 3) { P.hintsShown++; P.clean = false; renderProblem(); } };
+  document.getElementById('lesson').onclick = () => showLessonOverlay(P.skill);
+  const sol = document.getElementById('sol');
+  if (sol) sol.onclick = () => { document.getElementById('example').innerHTML = `<div class="worked"><b>Solution</b><ol>${P.pr.solution.map((l) => `<li>${l}</li>`).join('')}</ol></div>`; };
+  const next = document.getElementById('next');
+  if (next) next.onclick = () => { if (P.replay) return launchProblem(P.skill, false, { templateId: P.pr.templateId, seed: randomSeed(), replay: true }); nextProblem(); };
+  if (P.wrongSteak >= 6) offerExample();
+}
+
+function offerExample() {
+  const P = S.problem;
+  const box = document.getElementById('example');
+  if (!box || P.done) return;
+  box.innerHTML = '<button class="btn ghost" id="ex">Show me a worked example (different numbers)</button>';
+  document.getElementById('ex').onclick = () => {
+    const other = generate(P.skill.id, P.pr.templateId, (P.pr.seed ^ 0x5bd1e995) >>> 0);
+    box.innerHTML = `<div class="worked"><b>Worked example</b><div class="q small">${other.prompt}</div><ol>${other.solution.map((l) => `<li>${l}</li>`).join('')}</ol><p class="muted">Now try yours the same way.</p></div>`;
+  };
+}
+
+function showLessonOverlay(skill) {
+  const div = document.createElement('div');
+  div.className = 'overlay';
+  div.innerHTML = `<div class="card lesson"><h2>${esc(skill.title)}</h2><ul class="lesson-lines">${skill.lesson.lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>${skill.lesson.visual ? skill.lesson.visual() : ''}<button class="btn big primary">Close</button></div>`;
+  div.querySelector('button').onclick = () => div.remove();
+  document.body.appendChild(div);
+}
+
+function submit(raw, btn) {
+  const P = S.problem;
+  if (P.done) return;
+  const step = P.pr.steps[P.stepIdx];
+  const res = checkStep(step, raw);
+  if (res.status === 'empty' || res.status === 'invalid') { setFeedback('info', esc(res.msg)); return; }
+  const now = Date.now();
+  const timeMs = now - P.stepShownAt;
+  P.triesThisStep++;
+  const correct = res.status === 'correct';
+  const fast = P.pr.multiStep && timeMs < 3000;
+  if (!P.replay && S.session) {
+    db.logAttempt({
+      student_id: S.profile.id, session_id: S.session.id, problem_id: P.uid,
+      skill_id: P.skill.id, template_id: P.pr.templateId, seed: P.pr.seed,
+      step: P.stepIdx, step_count: P.pr.steps.length, try_number: P.triesThisStep,
+      answer: String(raw).slice(0, 200), correct, hints_used: P.hintsShown, time_ms: timeMs,
+      mistake_code: correct ? null : res.code || 'other', fast, is_review: P.isReview,
+      question: P.question.slice(0, 300),
+    });
+  }
+  if (correct) {
+    const shown = step.kind === 'choice' ? (step.math ? ex(raw) : esc(raw)) : step.kind === 'expr' ? ex(String(raw).replace(/²/g, '^2')) : esc(raw);
+    P.doneSteps.push({ label: step.label, shown });
+    P.input = '';
+    P.wrongSteak = 0;
+    if (P.stepIdx < P.pr.steps.length - 1) {
+      P.stepIdx++; P.triesThisStep = 0; P.stepShownAt = now;
+      renderProblem();
+      setFeedback('good', step.successMsg || 'Right. Now the next part.');
+      return;
+    }
+    return finishProblem(step.successMsg);
+  }
+  P.clean = false;
+  P.wrongSteak = (P.wrongSteak || 0) + 1;
+  if (btn) btn.classList.add('picked-wrong');
+  const before = P.hintsShown;
+  if (P.triesThisStep >= 2) P.hintsShown = Math.min(3, Math.max(P.hintsShown, P.triesThisStep - 1));
+  const lead = P.triesThisStep === 1 ? 'Not yet. ' : '';
+  if (P.hintsShown !== before) { renderProblem(); }
+  setFeedback('wrong', `${lead}${res.msg ? esc(res.msg).replace(/(\d)x²/g, '$1x²') : 'Try again.'}${P.hintsShown > before ? ' <b>A hint is below.</b>' : ''}`);
+  if (P.wrongSteak >= 6) offerExample();
+}
+
+function finishProblem(successMsg) {
+  const P = S.problem;
+  P.done = true;
+  if (P.replay) { P.doneMsg = '<p class="good big-msg">✓ Correct!</p>'; return renderProblem(); }
+  const id = P.skill.id;
+  const prev = S.progress[id] || blankProgress(id);
+  const { prog, event } = applyResult(prev, P.clean);
+  S.progress[id] = prog;
+  db.saveProgress(S.profile.id, prog);
+  let gain = P.clean ? 10 : 5;
+  if (event === 'mastered') gain += 25;
+  if (event === 'review_passed') gain += 5;
+  S.xp += gain; S.sessionXp += gain;
+  db.saveXp(S.profile.id, S.xp);
+  S.sessionEvents.push({ skillId: id, event, clean: P.clean });
+  if (P.clean) S.sessionClean++;
+  S.session.problems_done++;
+  persistSession();
+  const praise = P.clean ? rng.pick(['Correct.', 'Right.', 'Yes, that\'s it.', 'Correct, nice work.']) : 'Solved.';
+  let extra = '';
+  if (event === 'review_failed') extra = '<p class="muted">This one needs a bit more practice. It will come back soon.</p>';
+  else if (!P.clean && !P.isReview) extra = `<p class="muted">To count toward mastery it has to be right the first time, with no hints. Here comes another one like it.</p>`;
+  P.doneMsg = `<p class="good big-msg">${praise} <span class="xp">+${gain} XP</span></p>${successMsg ? `<p>${successMsg}</p>` : ''}${extra}`;
+  renderProblem();
+  if (event === 'mastered') celebrate(P.skill);
+}
+
+function celebrate(skill) {
+  const div = document.createElement('div');
+  div.className = 'overlay';
+  div.innerHTML = `<div class="card celebrate">${star(64)}<h1>Skill mastered</h1><p>Four in a row with no hints: <b>${esc(skill.title)}</b> is done. It will come back for a quick review in a day.</p><p class="xp">+25 XP</p><button class="btn big primary">Continue</button></div>`;
+  div.querySelector('button').onclick = () => div.remove();
+  document.body.appendChild(div);
+}
+
+// ---------- replay (for the tutor, from the mistake log) ----------
+function startReplay(spec) {
+  const [skillId, templateId, seed] = spec.split(':');
+  const skill = SKILLS[skillId];
+  if (!skill) { $app.innerHTML = '<p class="center">Unknown problem.</p>'; return; }
+  S.profile = S.profile || { id: 'replay', first_name: '' };
+  launchProblem(skill, false, { templateId, seed: Number(seed), replay: true });
+}
+
+// ---------- boot ----------
+(async function boot() {
+  await db.initDb();
+  const params = new URLSearchParams(location.search);
+  if (params.get('replay')) return startReplay(params.get('replay'));
+  let prof = null;
+  try { prof = await db.currentProfile(); } catch (e) { console.warn(e); }
+  if (prof) await afterLogin(prof); else renderLogin();
+})();

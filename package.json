@@ -1,0 +1,10 @@
+{
+  "name": "stanleylevels",
+  "private": true,
+  "type": "module",
+  "description": "Practice site for Stanley: mastery-based basics for AMC 8",
+  "scripts": {
+    "test": "node tests/generators.test.js",
+    "serve": "python3 -m http.server 8080"
+  }
+}

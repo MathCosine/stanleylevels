@@ -1,0 +1,26 @@
+body.tutor { background: var(--paper); font-size: 16px; }
+.t-head { background: #fff; border-bottom: 1px solid var(--line); padding: 12px 20px; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; }
+.t-head h1 { font-size: 1.2rem; margin: 0; }
+.t-head select, .t-wrap select, .t-wrap input[type=date] { font: inherit; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); min-height: 40px; width: auto; }
+.tabs { display: flex; gap: 4px; flex-wrap: wrap; padding: 10px 20px 0; max-width: 1200px; margin: 0 auto; }
+.tab { font: inherit; border: 0; background: none; padding: 10px 14px; border-radius: 10px 10px 0 0; cursor: pointer; color: var(--muted); font-weight: 600; }
+.tab.on { background: #fff; color: var(--ink); }
+.t-wrap { max-width: 1200px; margin: 0 auto; padding: 0 20px 40px; }
+.panel { background: #fff; border: 1px solid var(--line); border-radius: 0 10px 10px 10px; padding: 20px; }
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-bottom: 18px; }
+.kpi { border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; }
+.kpi b { display: block; font-size: 1.6rem; }
+.kpi span { color: var(--muted); font-size: 0.85rem; }
+table.t { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+table.t th { text-align: left; color: var(--muted); font-weight: 600; border-bottom: 2px solid var(--line); padding: 8px 6px; }
+table.t td { border-bottom: 1px solid var(--line); padding: 8px 6px; vertical-align: top; }
+.ok { color: var(--good); font-weight: 700; } .no { color: var(--bad); font-weight: 700; }
+.st { font-size: 0.75rem; font-weight: 700; border-radius: 999px; padding: 3px 9px; white-space: nowrap; }
+.st.mastered { background: #e2f5ea; color: #11683c; } .st.in_progress { background: #e6eefc; color: var(--primary); }
+.st.review { background: #fff1de; color: #a35a00; } .st.not_started { background: #eef0f4; color: var(--muted); }
+.live { display: inline-flex; gap: 8px; align-items: center; font-weight: 700; }
+.live::before { content: ''; width: 10px; height: 10px; border-radius: 50%; background: var(--good); box-shadow: 0 0 0 4px #1f9d5c33; }
+.mini { font: inherit; font-size: 0.8rem; padding: 5px 10px; border-radius: 8px; border: 1px solid var(--line); background: #fff; cursor: pointer; }
+.note-box { background: var(--soft); border-radius: 12px; padding: 14px; margin-top: 16px; font-size: 0.9rem; }
+.flag { color: var(--warn); font-weight: 700; }
+h3 { margin: 18px 0 8px; }
