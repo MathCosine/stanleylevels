@@ -149,7 +149,7 @@ export function runLesson({ root, skill, review = false, onDone, onClose, saveKe
     }
     const hints = pr.hints.slice(0, cp.hints).map((hh, i) => `<div class="hint${i === cp.hints - 1 && cp.newHint ? ' fresh' : ''}"><span class="hn">Hint ${i + 1} <i>of 3</i></span><div>${hh.text}${hh.visual || ''}</div></div>`).join('');
     cp.newHint = false;
-    const sol = cp.showSol ? `<div class="worked reveal"><span class="hn">Here is how</span><ol>${pr.solution.map((l, i) => `<li style="--i:${i}">${l}</li>`).join('')}</ol><button class="btn primary" data-act="again">Try one more like it</button></div>` : '';
+    const sol = cp.showSol ? `<div class="worked reveal"><span class="hn">Here is how</span><ol>${pr.solution.map((l, i) => `<li style="--i:${i}">${l}</li>`).join('')}</ol><p class="muted">Read each line. You can try one more like it, or go on.</p><button class="btn primary" data-act="again">Try one more like it</button></div>` : '';
     const tools = cp.solved || cp.showSol ? '' : `<div class="tools">
         ${cp.hints < 3 ? '<button class="btn ghost" data-act="hint">Show a hint</button>' : ''}
         ${cp.hints >= 3 && cp.misses > 0 ? '<button class="btn ghost" data-act="show">Show me how</button>' : ''}
@@ -302,7 +302,9 @@ export function runLesson({ root, skill, review = false, onDone, onClose, saveKe
         if (act === 'replay') return build(b.closest('.stage-vis'));
         if (act === 'reveal') { s.shown = Math.min(s.pr.solution.length, s.shown + 1); render(); const li = root.querySelectorAll('.wx-lines li.on'); li[li.length - 1]?.classList.add('just'); return; }
         if (act === 'hint') { s.cp.hints = Math.min(3, s.cp.hints + 1); s.cp.newHint = true; return render(); }
-        if (act === 'show') { s.cp.showSol = true; s.cp.fb = null; return render(); }
+        // Checkpoints are practice and never count toward mastery, so once he has read the
+        // worked solution he may go on (or try one more). The real practice still needs 4 in a row.
+        if (act === 'show') { s.cp.showSol = true; s.cp.fb = null; s.passed = true; return render(); }
         if (act === 'again') { s.cp = newCheckpoint(skill, s.tpl); return render(); }
       };
     });

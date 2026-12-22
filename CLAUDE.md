@@ -5,6 +5,7 @@ Practice site for one 5th-grade student preparing for the AMC 8. The tutor (Thom
 ## Rules the code must keep
 - Mastery: 4 in a row, first try, no hints (2 after a missed review). A miss resets the streak. Review after 1, 3, 7 days.
 - No skipping. Hints come after 2 wrong tries; there are 3 hints and none of them gives the answer. Hints break the streak.
+- Lessons: a reload resumes at the furthest step reached. A lesson checkpoint can be passed by solving it or by reading "Show me how" (checkpoints never count toward mastery).
 - Every wrong answer is matched to a known mistake with its own message. Check answers by value; expressions are compared as polynomials, and the required form is checked separately.
 - Problems come from seeded templates. Every template must pass `npm test` (1000 seeds).
 - Plain, friendly wording. No emoji, no shaming. Visuals before symbols. Must work on iPad (big touch targets, on-screen keypad).
