@@ -263,7 +263,7 @@ function endSession() {
 function renderLesson(skill, then) {
   $app.innerHTML = `${banner()}<main class="lz-page"></main>`;
   window.scrollTo(0, 0);
-  runLesson({ root: $app.querySelector('.lz-page'), skill, onDone: then });
+  runLesson({ root: $app.querySelector('.lz-page'), skill, onDone: then, saveKey: `sl_lesson_${S.profile.id}_${skill.id}` });
 }
 function openLesson(skill) {
   $app.innerHTML = `${banner()}<main class="lz-page"></main>`;

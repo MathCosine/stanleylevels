@@ -24,7 +24,9 @@ function wrongShown(step, v) {
   return step.kind === 'expr' || step.kind === 'equation' ? ex(String(v)) : esc(String(v));
 }
 
-export function runLesson({ root, skill, review = false, onDone, onClose }) {
+// saveKey (first time only): where the lesson remembers how far he got, so a reload or a
+// closed tab picks up at the same step instead of starting the whole lesson again.
+export function runLesson({ root, skill, review = false, onDone, onClose, saveKey = null }) {
   const L = LESSONS[skill.id] || { idea: '', steps: [], trap: '' };
   const tpls = skill.templates;
   // One worked example and checkpoint per kind of problem: up to 3, spread across the
@@ -60,6 +62,17 @@ export function runLesson({ root, skill, review = false, onDone, onClose }) {
   // wrong answer of each step, at most 2.
   const whyNot = (pr) => pr.steps.filter((x) => x.wrongs[0]).slice(0, 2).map((x) => ({ step: x, v: x.wrongs[0].v, msg: x.wrongs[0].msg, code: x.wrongs[0].code }));
   const st = { i: 0, freshCard: true };
+  const keep = !review && saveKey && typeof localStorage !== 'undefined';
+  const saved = () => { try { return Number(JSON.parse(localStorage.getItem(saveKey))?.i) || 0; } catch { return 0; } };
+  // Keeps the furthest step reached. A finished lesson stays at its summary, so a reload
+  // before the first practice problem is one tap ("Start practising"), not the whole lesson.
+  const remember = () => { if (keep) try { localStorage.setItem(saveKey, JSON.stringify({ i: Math.max(st.i, saved()), at: new Date().toISOString() })); } catch {} };
+  // Back in a lesson he already started: every step before the one he reached counts as
+  // done, so he can still go Back and look without redoing it.
+  if (keep) {
+    st.i = Math.min(stages.length - 1, Math.max(0, saved()));
+    for (const s of stages.slice(0, st.i)) { s.passed = true; if (s.kind === 'example') s.shown = s.pr.solution.length; }
+  }
   const touch = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
 
   // Common mistakes, taken from the real wrong answers the checker knows about. The ones
@@ -78,7 +91,7 @@ export function runLesson({ root, skill, review = false, onDone, onClose }) {
   const stage = () => stages[st.i];
   const canGoOn = () => {
     const s = stage();
-    if (review) return true;
+    if (review || s.passed) return true;
     if (s.kind === 'example') return s.shown >= s.pr.solution.length;
     if (s.kind === 'check') return !!(s.cp && s.cp.solved);
     return true;
@@ -232,7 +245,10 @@ export function runLesson({ root, skill, review = false, onDone, onClose }) {
   }
 
   function go(delta) {
+    const from = stage();
+    if (delta > 0 && canGoOn()) from.passed = true;
     st.i = Math.max(0, Math.min(stages.length - 1, st.i + delta));
+    if (delta > 0) remember();
     st.freshCard = true;
     render();
     const top = root.querySelector('.lz');
