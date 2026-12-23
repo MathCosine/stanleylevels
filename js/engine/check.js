@@ -92,6 +92,21 @@ export function checkStep(step, raw) {
   throw new Error('unknown step kind ' + step.kind);
 }
 
+// Check one step inside a multi-step problem. If the answer isn't one we know for this
+// step but is right for a later step (usually the final answer typed into the first
+// box), say so instead of "Not quite": status 'ahead' is not counted as a try.
+export function checkInProblem(pr, stepIdx, raw) {
+  const res = checkStep(pr.steps[stepIdx], raw);
+  if (res.status !== 'wrong' || res.code !== 'other') return res;
+  const later = pr.steps.slice(stepIdx + 1).findIndex((s) => s.kind === pr.steps[stepIdx].kind && checkStep(s, raw).status === 'correct');
+  if (later < 0) return res;
+  const last = stepIdx + 1 + later === pr.steps.length - 1;
+  return {
+    status: 'ahead',
+    msg: `${last ? 'That is the answer to the whole problem, nice!' : 'That is the answer to a later part, nice!'} This box asks for one part first: the question just above the box. Type that answer here, then you'll put in the rest.`,
+  };
+}
+
 // Is a listed wrong answer really different from the right answer?
 export function sameAsAnswer(step, v) {
   try {

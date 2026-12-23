@@ -1,6 +1,6 @@
 import * as db from './db.js';
 import { MODULES, SKILLS, generate } from './skills/index.js';
-import { checkStep } from './engine/check.js';
+import { checkInProblem } from './engine/check.js';
 import { applyResult, blankProgress, unlockedSkills, pickSkill, pickTemplate, needed, isDue, SESSION_TARGET } from './engine/mastery.js';
 import { makeRng, randomSeed } from './engine/rng.js';
 import { ex, esc, htmlToText } from './fmt.js';
@@ -444,8 +444,8 @@ function submit(raw, btn) {
   const P = S.problem;
   if (P.done) return;
   const step = P.pr.steps[P.stepIdx];
-  const res = checkStep(step, raw);
-  if (res.status === 'empty' || res.status === 'invalid') { setFeedback('info', esc(res.msg)); return; }
+  const res = checkInProblem(P.pr, P.stepIdx, raw);
+  if (res.status === 'empty' || res.status === 'invalid' || res.status === 'ahead') { setFeedback('info', esc(res.msg)); return; }
   const now = Date.now();
   const timeMs = now - P.stepShownAt;
   P.triesThisStep++;

@@ -4,7 +4,7 @@
 // Checkpoints use the real answer checker and mistake messages but are not scored.
 // The first time through, nothing can be skipped. Reopened later (review), he can move freely.
 import { generate } from './skills/index.js';
-import { checkStep } from './engine/check.js';
+import { checkInProblem } from './engine/check.js';
 import { randomSeed } from './engine/rng.js';
 import { LESSONS } from './lessons.js';
 import { mistakeName } from './mistakes.js';
@@ -261,8 +261,8 @@ export function runLesson({ root, skill, review = false, onDone, onClose, saveKe
     const s = stage();
     const cp = s.cp;
     const step = cp.pr.steps[cp.stepIdx];
-    const res = checkStep(step, raw);
-    if (res.status === 'empty' || res.status === 'invalid') { setFb(cp, 'info', esc(res.msg)); return render(); }
+    const res = checkInProblem(cp.pr, cp.stepIdx, raw);
+    if (res.status === 'empty' || res.status === 'invalid' || res.status === 'ahead') { setFb(cp, 'info', esc(res.msg)); return render(); }
     cp.tries++;
     if (res.status === 'correct') {
       cp.doneSteps.push({ label: step.label, shown: shownAnswer(step, raw, ex) });
